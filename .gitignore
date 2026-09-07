@@ -27,3 +27,4 @@ dist-ssr
 legacy_backup/
 legacy_backup.zip
 *.txt
+*.exe
