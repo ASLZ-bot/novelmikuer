@@ -3,19 +3,19 @@
 ## 项目概览
 - **项目**：桌面端网络小说文本清洗与脱敏工具，支持加载开源阅读 3.0 (Legado) 替换净化规则。
 - **技术栈**：Rust + Tauri v2 + TypeScript + Vite。
-- **运行时**：Rust 1.75+ 原生环境，嵌入式 QuickJS（rquickjs），Node 18+（仅前端开发与构建）。
-- **包管理器**：`cargo`（后端），`pnpm`（前端）。
+- **运行时**：Rust 1.75+ 原生环境，嵌入式 QuickJS（rquickjs），Node 18+ 或 Bun（前端开发与构建）。
+- **包管理器**：`cargo`（后端），`bun`（前端）。
 - **关键目录**：`src-tauri/`（Rust 清洗引擎、IPC、文件编解码），`src/`（前端 UI 与交互面板）。
 
 ## 设置命令
-- **安装依赖**：`pnpm install`
-- **启动开发服务器**：`pnpm tauri dev`
-- **构建**：`pnpm tauri build`
+- **安装依赖**：`bun install`
+- **启动开发服务器**：`bun run tauri dev`
+- **构建**：`bun run tauri build`
 - **节省token**：`rtk`
 ## 测试命令
 - **运行全部测试**：`cargo test --manifest-path src-tauri/Cargo.toml`
 - **运行聚焦测试**：`cargo test --manifest-path src-tauri/Cargo.toml <test_name> -- --nocapture`
-- **运行 lint/typecheck**：`cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings && cargo fmt --manifest-path src-tauri/Cargo.toml -- --check && pnpm typecheck && pnpm lint`
+- **运行 lint/typecheck**：`cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings && cargo fmt --manifest-path src-tauri/Cargo.toml -- --check && bun run typecheck && bun run lint`
 - **已知测试限制**：`rquickjs` 单测依赖本地 C/C++ 构建工具链（MSVC 或 GCC）；涉及 Rayon 多线程的测试需避免共享同一个 QuickJS Context。
 
 ## 项目结构
