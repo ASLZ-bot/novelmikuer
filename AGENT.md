@@ -12,8 +12,9 @@
 - **安装依赖**：`bun install`
 - **开发热重载**：`bun run tauri dev`
 - **脱机打包单文件**：`bun run tauri build --no-bundle`
-- **运行测试**：`cargo test --manifest-path src-tauri/Cargo.toml`
-- **代码质量全检**：`cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings && cargo fmt --manifest-path src-tauri/Cargo.toml -- --check && bun run typecheck`
+- **运行测试**：`rtk cargo test --manifest-path src-tauri/Cargo.toml`
+- **质量全检**：`rtk cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings && cargo fmt --manifest-path src-tauri/Cargo.toml -- --check && bun run typecheck`
+- **Token 节省规则**：执行 cargo、git 等命令时，一律前缀 `rtk`（系统已预装，可压缩 90%+ 冗余终端输出）。
 
 ## 关键架构与目录
 - `src-tauri/src/main.rs`：Tauri 应用程序入口。
