@@ -58,6 +58,18 @@ pub fn read_novel_file<P: AsRef<Path>>(path: P) -> AppResult<(String, &'static s
     Ok((content, encoding_name))
 }
 
+/// 快速预检测文件编码类型（读取首部 8KB 样本进行无损推断）
+pub fn quick_detect_encoding<P: AsRef<Path>>(path: P) -> String {
+    if let Ok(mut file) = File::open(path) {
+        let mut buffer = [0u8; 8192];
+        if let Ok(n) = file.read(&mut buffer) {
+            let (_, encoding_name) = decode_bytes(&buffer[..n]);
+            return encoding_name.to_uppercase();
+        }
+    }
+    "UTF-8".into()
+}
+
 /// 将文本写入目标文件（统一采用 UTF-8 编码落地）
 pub fn write_novel_file<P: AsRef<Path>>(path: P, content: &str) -> AppResult<()> {
     let path_ref = path.as_ref();

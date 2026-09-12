@@ -12,11 +12,13 @@
   "app": {
     "windows": [
       {
-        "title": "NovelMikuer - 小说文本多核高精度清洗工具",
+        "title": "NovelMikuer - 小说文本净化清洗工具",
         "width": 1024,
         "height": 720,
         "minWidth": 800,
-        "minHeight": 600
+        "minHeight": 600,
+        "transparent": false,
+        "decorations": false
       }
     ],
     "security": {

@@ -37,9 +37,31 @@ impl CompiledRegexRule {
 
         Ok(result.into_owned())
     }
+
+    /// 正则遍历匹配项并执行 JS 回调替换
+    pub fn apply_js<F>(&self, input: &str, mut js_eval: F) -> AppResult<String>
+    where
+        F: FnMut(&str) -> AppResult<String>,
+    {
+        let mut output = String::with_capacity(input.len());
+        let mut last_end = 0;
+
+        for m_res in self.regex.find_iter(input) {
+            let m = m_res.map_err(|e| {
+                AppError::Regex(format!("规则 [{}] 正则匹配出错: {}", self.name, e))
+            })?;
+            output.push_str(&input[last_end..m.start()]);
+            let replaced = js_eval(m.as_str())?;
+            output.push_str(&replaced);
+            last_end = m.end();
+        }
+        output.push_str(&input[last_end..]);
+        Ok(output)
+    }
 }
 
 /// 将 Java/Python 风格的反向引用 \1, \2 转换为 fancy-regex 接受的标准 $1, $2
+/// 同时安全保留转义的双反斜杠 \\1
 fn convert_backreferences(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     let mut chars = input.chars().peekable();
@@ -47,7 +69,13 @@ fn convert_backreferences(input: &str) -> String {
     while let Some(c) = chars.next() {
         if c == '\\' {
             if let Some(&next_c) = chars.peek() {
-                if next_c.is_ascii_digit() {
+                if next_c == '\\' {
+                    // 转义的双反斜杠：成对消耗并原样输出，避免后续数字被误识别为捕获组
+                    out.push('\\');
+                    out.push('\\');
+                    chars.next();
+                    continue;
+                } else if next_c.is_ascii_digit() {
                     out.push('$');
                     out.push(next_c);
                     chars.next();
@@ -87,5 +115,12 @@ mod tests {
             CompiledRegexRule::new("反向引用", r"(\d{3})-(\d{4})", r"区号:$1 电话:$2").unwrap();
         let result = rule.apply("联系: 021-8888").unwrap();
         assert_eq!(result, "联系: 区号:021 电话:8888");
+    }
+
+    #[test]
+    fn test_escaped_backreference() {
+        assert_eq!(convert_backreferences(r"\1"), "$1");
+        assert_eq!(convert_backreferences(r"\\1"), r"\\1");
+        assert_eq!(convert_backreferences(r"\\\1"), r"\\$1");
     }
 }
