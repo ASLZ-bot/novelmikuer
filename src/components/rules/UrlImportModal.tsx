@@ -16,7 +16,7 @@ import {
 } from "@fluentui/react-components";
 import { invoke } from "@tauri-apps/api/core";
 import { useI18n } from "../../i18n";
-import type { ReplaceRule } from "../types";
+import type { ReplaceRule } from "../../types";
 
 interface UrlImportModalProps {
   open: boolean;
@@ -33,19 +33,11 @@ export const UrlImportModal: React.FC<UrlImportModalProps> = ({
   const [urlInput, setUrlInput] = useState("");
   const [isFetchingUrl, setIsFetchingUrl] = useState(false);
   const [urlError, setUrlError] = useState("");
-
   const handleImportFromUrl = async () => {
-    let trimmed = urlInput.trim();
-    trimmed = trimmed.replace(/^["']|["']$/g, "").trim();
+    const trimmed = urlInput.trim().replace(/^["']|["']$/g, "").trim();
     if (!trimmed) {
       setUrlError(t("rules.errUrlEmpty"));
       return;
-    }
-
-    try {
-      trimmed = encodeURI(decodeURI(trimmed));
-    } catch {
-      trimmed = encodeURI(trimmed);
     }
 
     setIsFetchingUrl(true);
@@ -83,7 +75,7 @@ export const UrlImportModal: React.FC<UrlImportModalProps> = ({
         }
       }}
     >
-      <DialogSurface style={{ borderRadius: 0, maxWidth: "520px" }}>
+      <DialogSurface style={{ maxWidth: "520px" }}>
         <DialogBody>
           <DialogTitle>{t("rules.dialogUrlTitle")}</DialogTitle>
           <DialogContent
@@ -105,7 +97,7 @@ export const UrlImportModal: React.FC<UrlImportModalProps> = ({
                 if (urlError) setUrlError("");
               }}
               disabled={isFetchingUrl}
-              style={{ borderRadius: 0, width: "100%" }}
+              style={{ width: "100%" }}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !isFetchingUrl) {
                   handleImportFromUrl();
@@ -113,7 +105,7 @@ export const UrlImportModal: React.FC<UrlImportModalProps> = ({
               }}
             />
             {urlError && (
-              <MessageBar intent="error" style={{ borderRadius: 0 }}>
+              <MessageBar intent="error">
                 <MessageBarBody>{urlError}</MessageBarBody>
               </MessageBar>
             )}
@@ -126,7 +118,6 @@ export const UrlImportModal: React.FC<UrlImportModalProps> = ({
                 onOpenChange(false);
               }}
               disabled={isFetchingUrl}
-              style={{ borderRadius: 0 }}
             >
               {t("rules.btnCancel")}
             </Button>
@@ -135,7 +126,6 @@ export const UrlImportModal: React.FC<UrlImportModalProps> = ({
               onClick={handleImportFromUrl}
               disabled={isFetchingUrl || !urlInput.trim()}
               icon={isFetchingUrl ? <Spinner size="tiny" /> : undefined}
-              style={{ borderRadius: 0 }}
             >
               {isFetchingUrl ? t("rules.btnAuditing") : t("rules.btnConfirmImport")}
             </Button>

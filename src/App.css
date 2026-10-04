@@ -12,7 +12,6 @@ em {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Force Windows 10 Rigid Zero-Radius Geometry for Rectangular Components */
 button,
 input,
 .fui-Button,
@@ -43,12 +42,12 @@ input,
   border: 1px solid var(--colorNeutralStroke1) !important;
 }
 
-/* Unify resting and hover bottom borders on inputs, dropdowns, comboboxes, and textareas to eliminate harsh black bottom lines while preserving the focus animation */
 .fui-Input,
 .fui-Dropdown,
 .fui-Combobox,
 .fui-Select,
-.fui-Textarea {
+.fui-Textarea,
+.fui-SpinButton::before {
   border-bottom-color: var(--colorNeutralStroke1) !important;
 }
 
@@ -56,19 +55,11 @@ input,
 .fui-Dropdown:hover,
 .fui-Combobox:hover,
 .fui-Select:hover,
-.fui-Textarea:hover {
-  border-bottom-color: var(--colorNeutralStroke1Hover) !important;
-}
-
-.fui-SpinButton::before {
-  border-bottom-color: var(--colorNeutralStroke1) !important;
-}
-
+.fui-Textarea:hover,
 .fui-SpinButton:hover::before {
   border-bottom-color: var(--colorNeutralStroke1Hover) !important;
 }
 
-/* Ensure focus animation overlay bar retains rigid zero-radius geometry */
 .fui-Input::after,
 .fui-Dropdown::after,
 .fui-Combobox::after,
@@ -78,7 +69,11 @@ input,
   border-radius: 0 !important;
 }
 
-/* Keep Tab and all components at uniform weight 500 (+100) */
+.fui-Dropdown:has(button[aria-expanded="false"]:not(:focus-visible))::after {
+  transform: scaleX(0) !important;
+  opacity: 0 !important;
+}
+
 .fui-Tab,
 .fui-Tab[aria-selected="true"],
 .fui-Tab:hover,
@@ -93,7 +88,6 @@ th {
   font-weight: 500 !important;
 }
 
-/* Authentic Windows 10 / Fluent UI Capsule Switch & Circular Radio */
 .fui-Switch,
 .fui-Switch__indicator {
   border-radius: 9999px !important;
@@ -104,96 +98,32 @@ th {
   border-radius: 50% !important;
 }
 
-/* Remove Tab hover/pending gray indicator while retaining blue sliding shape-shift animation */
 .fui-Tab::before {
   display: none !important;
   content: none !important;
 }
 
-/* Ensure unselected Tabs NEVER show any active indicator bar under any circumstance */
 .fui-Tab:not([aria-selected="true"])::after {
   display: none !important;
   opacity: 0 !important;
 }
 
-/* Settings Tab Selection Indicator Bounce Animation (弹跳小动画) */
-@keyframes tab-indicator-bounce {
-  0% {
-    transform: translateY(-20px) scaleY(0.4);
-    opacity: 0;
-  }
-  35% {
-    transform: translateY(4px) scaleY(1.22);
-    opacity: 1;
-  }
-  60% {
-    transform: translateY(-2.5px) scaleY(0.92);
-  }
-  80% {
-    transform: translateY(1px) scaleY(1.03);
-  }
-  100% {
-    transform: translateY(0) scaleY(1);
-    opacity: 1;
-  }
-}
-
-.app-tab-settings[aria-selected="true"]::after {
-  display: block !important;
-  opacity: 1 !important;
-  transform-origin: center center;
-  animation: tab-indicator-bounce 0.38s cubic-bezier(0.25, 1, 0.5, 1) both !important;
-}
-
-/* Top Tabs Indicator Bounce when Navigating Up from Settings (从设置切回上方选项卡时的向上弹跳动画) */
-@keyframes tab-indicator-bounce-up {
-  0% {
-    transform: translateY(20px) scaleY(0.4);
-    opacity: 0;
-  }
-  35% {
-    transform: translateY(-4px) scaleY(1.22);
-    opacity: 1;
-  }
-  60% {
-    transform: translateY(2.5px) scaleY(0.92);
-  }
-  80% {
-    transform: translateY(-1px) scaleY(1.03);
-  }
-  100% {
-    transform: translateY(0) scaleY(1);
-    opacity: 1;
-  }
-}
-
-.app-tab-bounce-up[aria-selected="true"]::after {
-  display: block !important;
-  opacity: 1 !important;
-  transform-origin: center center;
-  animation: tab-indicator-bounce-up 0.38s cubic-bezier(0.25, 1, 0.5, 1) both !important;
-}
-
-/* Remove Tab focus bounding box outline */
 .fui-Tab:focus,
 .fui-Tab:focus-visible {
   outline: none !important;
 }
 
-/* Eradicate any Card floating elevation */
 .fui-Card {
   box-shadow: none !important;
   border-radius: 0 !important;
 }
 
-/* Unify all navigation & dropzone icons to brand blue */
 .fui-Tab__icon,
 .fui-Tab__icon svg,
 .dropzone-container svg {
   color: var(--colorBrandForeground1) !important;
 }
 
-/* Button centering and icon alignment */
 .fui-Button {
   display: inline-flex !important;
   align-items: center !important;
@@ -206,18 +136,15 @@ th {
   justify-content: center !important;
 }
 
-/* Subtle & Secondary buttons use brand blue icon */
 .fui-Button[class*="subtle"] .fui-Button__icon,
 .fui-Button[class*="secondary"] .fui-Button__icon {
   color: var(--colorBrandForeground1) !important;
 }
 
-/* Caption buttons retain neutral / red close styling */
 .caption-button svg {
   color: inherit !important;
 }
 
-/* Terminate button retains white icon */
 .btn-terminate svg,
 .btn-terminate .fui-Button__icon {
   color: #ffffff !important;
@@ -232,19 +159,41 @@ html, body, #root {
   font-weight: 500;
 }
 
-/* Fluent App Shell */
 .app-shell {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
   width: 100%;
   overflow: hidden;
-  background-color: var(--colorNeutralBackground1);
+  background-color: var(--colorNeutralBackground2);
   color: var(--colorNeutralForeground1);
   transform: translateZ(0);
 }
 
-/* Windows 10 Seamless Custom Titlebar */
+.window-resize-edges {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.resize-edge, .resize-corner { position: absolute; pointer-events: auto; user-select: none; }
+.resize-edge-top, .resize-edge-bottom { left: 8px; right: 8px; height: 5px; cursor: ns-resize; }
+.resize-edge-top { top: 0; }
+.resize-edge-bottom { bottom: 0; }
+.resize-edge-left, .resize-edge-right { top: 8px; bottom: 8px; width: 5px; cursor: ew-resize; }
+.resize-edge-left { left: 0; }
+.resize-edge-right { right: 0; }
+.resize-corner { width: 10px; height: 10px; }
+.resize-corner-top-left { top: 0; left: 0; cursor: nwse-resize; }
+.resize-corner-top-right { top: 0; right: 0; cursor: nesw-resize; }
+.resize-corner-bottom-left { bottom: 0; left: 0; cursor: nesw-resize; }
+.resize-corner-bottom-right { bottom: 0; right: 0; cursor: nwse-resize; }
+
 .app-titlebar {
   height: 32px;
   min-height: 32px;
@@ -253,7 +202,6 @@ html, body, #root {
   justify-content: space-between;
   padding: 0;
   user-select: none;
-  border-bottom: 1px solid var(--colorNeutralStroke2);
   background-color: var(--colorNeutralBackground2);
 }
 
@@ -279,7 +227,6 @@ html, body, #root {
   z-index: 20;
 }
 
-/* Windows 10 Caption Buttons: Instant Color Jump, No Transitions, Pure Rectangular */
 .caption-button {
   height: 100% !important;
   min-height: 32px !important;
@@ -309,7 +256,6 @@ html, body, #root {
   transition: none !important;
 }
 
-/* Win10 Classic Warning Red on Close Button */
 .caption-button-close:hover {
   background-color: #e81123 !important;
   color: #ffffff !important;
@@ -322,7 +268,6 @@ html, body, #root {
   transition: none !important;
 }
 
-/* Dual-Column Layout */
 .app-body {
   flex: 1;
   display: flex;
@@ -331,9 +276,8 @@ html, body, #root {
 }
 
 .app-sidebar {
-  width: 180px;
-  min-width: 180px;
-  border-right: 1px solid var(--colorNeutralStroke2);
+  width: 136px;
+  min-width: 136px;
   background-color: var(--colorNeutralBackground2);
   display: flex;
   flex-direction: column;
@@ -352,6 +296,7 @@ html, body, #root {
   width: 100%;
   display: flex;
   align-items: center;
+  white-space: nowrap;
 }
 
 .app-main {
@@ -361,13 +306,12 @@ html, body, #root {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  background-color: var(--colorNeutralBackground1);
+  background-color: var(--colorNeutralBackground2);
   transform: translateZ(0);
   will-change: scroll-position;
   contain: content;
 }
 
-/* Cleaner Main Container - Full Vertical Utilization without Card */
 .cleaner-container {
   display: flex;
   flex-direction: column;
@@ -377,29 +321,79 @@ html, body, #root {
   gap: 12px;
 }
 
-/* Dropzone 1px Win10 Blue (#0078d4) Highlight */
-.dropzone-container {
+.cleaner-empty-view {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  padding: 16px 20px;
+  user-select: none;
+}
+
+.cleaner-hero-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 680px;
+  min-height: 160px;
+  background-color: var(--colorNeutralBackground1);
   border: 1px solid var(--colorNeutralStroke2);
+  padding: 24px 20px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
   border-radius: 0 !important;
-  transition: border-color 0.1s ease, background-color 0.1s ease;
+  box-sizing: border-box;
 }
 
-.dropzone-container.is-drag-over {
-  border: 1px solid #0078d4 !important;
+.cleaner-hero-dropzone:hover {
+  background-color: var(--colorNeutralBackground1Hover);
+}
+
+.cleaner-hero-dropzone.is-drag-over {
+  border-color: #0078d4 !important;
   outline: 1px solid #0078d4 !important;
-  background-color: rgba(0, 120, 212, 0.05) !important;
+  background-color: rgba(0, 120, 212, 0.08) !important;
 }
 
-/* Cleaner Queue Table & Summary Bar */
+.cleaner-hero-btn-wrap {
+  display: inline-flex;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.cleaner-hero-split-btn,
+.cleaner-hero-split-btn button {
+  border-radius: 0 !important;
+}
+
+.cleaner-hero-hint {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--colorNeutralForeground2);
+  margin-bottom: 6px;
+  text-align: center;
+}
+
 .cleaner-table-wrapper {
   display: flex;
   flex-direction: column;
   flex: 1;
-  min-height: 200px;
+  min-height: 120px;
   border: 1px solid var(--colorNeutralStroke2);
   background-color: var(--colorNeutralBackground1);
   overflow: hidden;
   contain: layout style;
+  transition: border-color 0.1s ease;
+}
+
+.cleaner-table-wrapper.is-drag-over {
+  border-color: #0078d4 !important;
+  outline: 1px solid #0078d4 !important;
 }
 
 .cleaner-table-body-container {
@@ -433,7 +427,7 @@ html, body, #root {
   align-items: center;
   justify-content: space-between;
   padding: 6px 12px;
-  background-color: var(--colorNeutralBackground2);
+  background-color: var(--colorNeutralBackground1);
   border-top: 1px solid var(--colorNeutralStroke2);
   font-size: 12px;
   flex-shrink: 0;
@@ -443,12 +437,12 @@ html, body, #root {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
   padding-top: 4px;
   flex-shrink: 0;
 }
 
-/* Real-Time Log Viewer Content */
 .log-console-body {
   flex: 1;
   overflow-y: auto;
@@ -462,150 +456,50 @@ html, body, #root {
   transition: background-color 0.15s, border-color 0.15s, color 0.15s;
 }
 
-/* Dark Mode Console */
 .log-console-dark {
   background-color: #1e1e1e;
   border: 1px solid #333333;
   color: #d4d4d4;
 }
+.log-console-dark .log-time, .log-console-dark .log-empty { color: #858585; }
+.log-console-dark .log-tag-info { color: #3794ff; }
+.log-console-dark .log-tag-success { color: #73c991; }
+.log-console-dark .log-tag-warn { color: #cca700; }
+.log-console-dark .log-tag-error { color: #f14c4c; }
+.log-console-dark .log-tag-debug { color: #9cdcfe; }
 
-.log-console-dark .log-time,
-.log-console-dark .log-empty {
-  color: #858585;
-}
-
-.log-console-dark .log-tag-info {
-  color: #3794ff;
-  flex-shrink: 0;
-}
-
-.log-console-dark .log-tag-success {
-  color: #73c991;
-  flex-shrink: 0;
-}
-
-.log-console-dark .log-tag-warn {
-  color: #cca700;
-  flex-shrink: 0;
-}
-
-.log-console-dark .log-tag-error {
-  color: #f14c4c;
-  flex-shrink: 0;
-}
-
-.log-console-dark .log-tag-debug {
-  color: #9cdcfe;
-  flex-shrink: 0;
-}
-
-/* Light Mode Console */
 .log-console-light {
   background-color: var(--colorNeutralBackground3);
   border: 1px solid var(--colorNeutralStroke2);
   color: var(--colorNeutralForeground1);
 }
+.log-console-light .log-time, .log-console-light .log-empty { color: var(--colorNeutralForeground3); }
+.log-console-light .log-tag-info { color: #0066cc; }
+.log-console-light .log-tag-success { color: #107c10; }
+.log-console-light .log-tag-warn { color: #9d5d00; }
+.log-console-light .log-tag-error { color: #c42b1c; }
+.log-console-light .log-tag-debug { color: #57606a; }
 
-.log-console-light .log-time,
-.log-console-light .log-empty {
-  color: var(--colorNeutralForeground3);
-}
+.log-line { display: flex; gap: 8px; align-items: flex-start; }
+.log-time, [class*="log-tag-"] { flex-shrink: 0; }
 
-.log-console-light .log-tag-info {
-  color: #0066cc;
-  flex-shrink: 0;
-}
-
-.log-console-light .log-tag-success {
-  color: #107c10;
-  flex-shrink: 0;
-}
-
-.log-console-light .log-tag-warn {
-  color: #9d5d00;
-  flex-shrink: 0;
-}
-
-.log-console-light .log-tag-error {
-  color: #c42b1c;
-  flex-shrink: 0;
-}
-
-.log-console-light .log-tag-debug {
-  color: #57606a;
-  flex-shrink: 0;
-}
-
-.log-line {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-}
-
-.log-time {
-  flex-shrink: 0;
-}
-
-
-/* Log Filter Chips (Windows 10 Rigid Zero-Radius Geometry) */
 .log-filter-chip {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 26px;
-  padding: 0 10px;
-  box-sizing: border-box;
-  font-size: 12px;
-  line-height: 18px;
-  cursor: pointer;
-  background-color: var(--colorNeutralBackground3);
-  color: var(--colorNeutralForeground2);
-  border: 1px solid var(--colorNeutralStroke2);
-  border-radius: 0 !important;
-  white-space: nowrap;
-  user-select: none;
-  font-family: var(--fontFamilyBase);
-  font-weight: 500;
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 26px; padding: 0 10px; font-size: 12px; line-height: 18px;
+  cursor: pointer; background-color: var(--colorNeutralBackground3);
+  color: var(--colorNeutralForeground2); border: 1px solid var(--colorNeutralStroke2);
+  border-radius: 0 !important; white-space: nowrap; user-select: none;
+  font-family: var(--fontFamilyBase); font-weight: 500;
   transition: background-color 0.12s, color 0.12s, border-color 0.12s;
 }
-
-.log-filter-chip:hover {
-  background-color: var(--colorNeutralBackground3Hover);
-  color: var(--colorNeutralForeground1);
+.log-filter-chip:hover { background-color: var(--colorNeutralBackground3Hover); color: var(--colorNeutralForeground1); }
+.log-filter-chip.active, .log-filter-chip.chip-info.active {
+  background-color: var(--colorBrandBackground); color: var(--colorNeutralForegroundOnBrand); border-color: var(--colorBrandBackground); font-weight: 600;
 }
+.log-filter-chip.chip-error.active { background-color: #c42b1c; color: #fff; border-color: #c42b1c; }
+.log-filter-chip.chip-warn.active { background-color: #9d5d00; color: #fff; border-color: #9d5d00; }
+.log-filter-chip.chip-debug.active { background-color: #5c5c5c; color: #fff; border-color: #5c5c5c; }
 
-.log-filter-chip.active {
-  background-color: var(--colorBrandBackground);
-  color: var(--colorNeutralForegroundOnBrand);
-  border-color: var(--colorBrandBackground);
-  font-weight: 600;
-}
-
-.log-filter-chip.chip-error.active {
-  background-color: #c42b1c;
-  color: #ffffff;
-  border-color: #c42b1c;
-}
-
-.log-filter-chip.chip-warn.active {
-  background-color: #9d5d00;
-  color: #ffffff;
-  border-color: #9d5d00;
-}
-
-.log-filter-chip.chip-info.active {
-  background-color: var(--colorBrandBackground);
-  color: var(--colorNeutralForegroundOnBrand);
-  border-color: var(--colorBrandBackground);
-}
-
-.log-filter-chip.chip-debug.active {
-  background-color: #5c5c5c;
-  color: #ffffff;
-  border-color: #5c5c5c;
-}
-
-/* Terminate Button Warning Style */
 .btn-terminate {
   background-color: #c42b1c !important;
   color: #ffffff !important;
@@ -617,7 +511,6 @@ html, body, #root {
   color: #ffffff !important;
 }
 
-/* Start Cleaning Button (Brand Blue Background + White Lines in both Light & Dark modes, No White Frame) */
 .btn-start-cleaning,
 .btn-start-cleaning:disabled,
 .btn-start-cleaning[aria-disabled="true"],
@@ -663,7 +556,6 @@ html, body, #root {
   cursor: not-allowed !important;
 }
 
-/* Scrollbar styling */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -682,7 +574,6 @@ html, body, #root {
   background: var(--colorNeutralStroke1Hover);
 }
 
-/* Suppress white wireframe outline on search input and icon, compact 26px height */
 .search-clean-input {
   height: 26px !important;
   min-height: 26px !important;
@@ -706,11 +597,13 @@ html, body, #root {
   -webkit-tap-highlight-color: transparent !important;
 }
 
-/* Fluent UI Menu Popover - Flat Zero-Shadow Style */
-.fui-MenuPopover {
+.fui-MenuPopover,
+.submenu-popover {
   border-radius: 0 !important;
   border: 1px solid var(--colorNeutralStroke1) !important;
   box-shadow: none !important;
+  animation: none !important;
+  transition: none !important;
 }
 
 .fui-MenuItem,
@@ -725,9 +618,6 @@ html, body, #root {
   margin-bottom: 4px !important;
 }
 
-/* Hide elements managed by Fluent priority-overflow when overflowing */
 [data-overflowing] {
   display: none !important;
 }
-
-

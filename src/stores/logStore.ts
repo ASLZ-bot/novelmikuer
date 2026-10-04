@@ -1,4 +1,4 @@
-import type { LogPayload } from "./components/types";
+import type { LogPayload } from "../types";
 
 let logs: LogPayload[] = [];
 const listeners = new Set<() => void>();

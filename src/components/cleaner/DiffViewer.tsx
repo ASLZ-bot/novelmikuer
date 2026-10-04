@@ -19,8 +19,8 @@ import {
   CheckmarkCircleRegular,
   DismissRegular,
 } from "@fluentui/react-icons";
-import { useI18n } from "../i18n";
-import type { CleaningResponse } from "./types";
+import { useI18n } from "../../i18n";
+import type { CleaningResponse } from "../../types";
 
 interface DiffViewerProps {
   result: CleaningResponse;
@@ -34,7 +34,6 @@ const useStyles = makeStyles({
     display: "flex",
     flexDirection: "column",
     ...shorthands.gap("14px"),
-    ...shorthands.borderRadius("0px"),
   },
   header: {
     display: "flex",
@@ -53,15 +52,13 @@ const useStyles = makeStyles({
   },
   metricCard: {
     ...shorthands.padding("10px", "14px"),
-    backgroundColor: tokens.colorNeutralBackground2,
+    backgroundColor: tokens.colorNeutralBackground1,
     ...shorthands.border("1px", "solid", tokens.colorNeutralStroke2),
-    ...shorthands.borderRadius("0px"),
   },
   tableContainer: {
     maxHeight: "360px",
     overflowY: "auto",
     ...shorthands.border("1px", "solid", tokens.colorNeutralStroke2),
-    ...shorthands.borderRadius("0px"),
     transform: "translateZ(0)",
     willChange: "scroll-position",
     contain: "content",
@@ -119,7 +116,6 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
 
   return (
     <div className={styles.container}>
-      {/* Header with Title and Output Path */}
       <div className={styles.header}>
         <div className={styles.titleCluster}>
           <DocumentRegular style={{ color: tokens.colorBrandForeground1 }} />
@@ -162,7 +158,7 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
               size="small"
               icon={<DismissRegular />}
               onClick={onClose}
-              style={{ borderRadius: 0, height: "24px", minWidth: "24px", padding: 0 }}
+              style={{ height: "24px", minWidth: "24px", padding: 0 }}
               title={t("window.close")}
               aria-label={t("window.close")}
             />
@@ -170,7 +166,6 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
         </div>
       </div>
 
-      {/* Galley Diff Grid - Positioned at Top */}
       {diffs.length > 0 ? (
         <div className={styles.tableContainer}>
           <Table aria-label="Text Difference Table" size="small">
@@ -219,7 +214,6 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
         </Text>
       )}
 
-      {/* 5 Metric Summary Cards - Positioned Below Diff Table */}
       <div className={styles.metricsGrid}>
         <div className={styles.metricCard}>
           <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>

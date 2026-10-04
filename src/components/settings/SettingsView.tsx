@@ -28,11 +28,17 @@ import {
   ClearFormattingRegular,
   DismissRegular,
 } from "@fluentui/react-icons";
-import { useI18n } from "../i18n";
-import { getSavedSettings, type AppSettings, type LogPayload } from "./types";
-import { logStore } from "../logStore";
+import { useI18n } from "../../i18n";
+import { getSavedSettings, type AppSettings, type LogPayload } from "../../types";
+import { logStore } from "../../stores/logStore";
 
 type LogFilterLevel = "ALL" | "ERROR" | "WARN" | "INFO" | "DEBUG";
+const TAG_CLASS: Record<string, string> = {
+  SUCCESS: "log-tag-success",
+  WARN: "log-tag-warn",
+  ERROR: "log-tag-error",
+  DEBUG: "log-tag-debug",
+};
 
 interface SettingsViewProps {
   isDarkMode: boolean;
@@ -52,7 +58,7 @@ const useStyles = makeStyles({
     flexDirection: "column",
     ...shorthands.gap("14px"),
     ...shorthands.padding("14px", "16px"),
-    backgroundColor: tokens.colorNeutralBackground2,
+    backgroundColor: tokens.colorNeutralBackground1,
     ...shorthands.border("1px", "solid", tokens.colorNeutralStroke2),
     ...shorthands.borderRadius("0px"),
   },
@@ -95,7 +101,7 @@ const useStyles = makeStyles({
     display: "flex",
     flexDirection: "column",
     ...shorthands.gap("6px"),
-    backgroundColor: tokens.colorNeutralBackground2,
+    backgroundColor: tokens.colorNeutralBackground1,
     ...shorthands.padding("12px"),
     ...shorthands.border("1px", "solid", tokens.colorNeutralStroke2),
     ...shorthands.borderRadius("0px"),
@@ -131,21 +137,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   }, [isLogDialogOpen]);
 
   const logCounts = useMemo(() => {
-    let all = 0;
-    let error = 0;
-    let warn = 0;
-    let info = 0;
-    let debug = 0;
-
+    const counts: Record<LogFilterLevel, number> = { ALL: logs.length, ERROR: 0, WARN: 0, INFO: 0, DEBUG: 0 };
     for (const log of logs) {
-      all++;
-      const lvl = log.level.toUpperCase();
-      if (lvl === "ERROR") error++;
-      else if (lvl === "WARN") warn++;
-      else if (lvl === "DEBUG") debug++;
-      else info++;
+      const lvl = log.level.toUpperCase() as LogFilterLevel;
+      if (counts[lvl] !== undefined) counts[lvl]++;
     }
-    return { ALL: all, ERROR: error, WARN: warn, INFO: info, DEBUG: debug };
+    return counts;
   }, [logs]);
 
   const filteredLogs = useMemo(() => {
@@ -201,9 +198,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   return (
     <div className={styles.container}>
-      {/* Settings List */}
       <div className={styles.section}>
-        {/* Row 1: Theme */}
         <div className={styles.settingRow}>
           <div className={styles.settingLead}>
             <div className={styles.iconAnchor}>
@@ -225,7 +220,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         <Divider />
 
-        {/* Row 2: Language */}
         <div className={styles.settingRow}>
           <div className={styles.settingLead}>
             <div className={styles.iconAnchor}>
@@ -246,8 +240,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 if (data.optionValue) {
                   onLocaleChange(data.optionValue as "zh-CN" | "en-US");
                 }
+                setTimeout(() => {
+                  if (document.activeElement instanceof HTMLElement) {
+                    document.activeElement.blur();
+                  }
+                }, 40);
               }}
-              style={{ width: "100%", minWidth: "unset", borderRadius: 0 }}
+              onOpenChange={(_, data) => {
+                if (!data.open) {
+                  setTimeout(() => {
+                    if (document.activeElement instanceof HTMLElement) {
+                      document.activeElement.blur();
+                    }
+                  }, 40);
+                }
+              }}
+              style={{ width: "100%", minWidth: "unset" }}
             >
               <Option value="zh-CN" text={t("settings.langZh")}>
                 {t("settings.langZh")}
@@ -261,7 +269,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         <Divider />
 
-        {/* Row 3: Rayon Worker Threads */}
         <div className={styles.settingRow}>
           <div className={styles.settingLead}>
             <div className={styles.iconAnchor}>
@@ -270,9 +277,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className={styles.settingLabelGroup}>
               <Text weight="semibold" size={300}>
                 {t("settings.threadsLabel")}
-              </Text>
-              <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>
-                {t("settings.threadsDesc")}
               </Text>
             </div>
           </div>
@@ -284,14 +288,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               max={32}
               value={String(settings.maxThreads)}
               onChange={(_, data) => handleUpdateThreads(data.value)}
-              style={{ width: "100%", borderRadius: 0 }}
+              style={{ width: "100%" }}
             />
           </div>
         </div>
 
         <Divider />
 
-        {/* Row 4: Runtime Logs */}
         <div className={styles.settingRow}>
           <div className={styles.settingLead}>
             <div className={styles.iconAnchor}>
@@ -301,9 +304,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <Text weight="semibold" size={300}>
                 {t("settings.logViewerTitle")}
               </Text>
-              <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>
-                {t("settings.logViewerDesc")}
-              </Text>
             </div>
           </div>
 
@@ -311,14 +311,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             appearance="secondary"
             icon={<DocumentTextRegular />}
             onClick={() => setIsLogDialogOpen(true)}
-            style={{ borderRadius: 0 }}
           >
             {t("settings.btnOpenLogViewer")}
           </Button>
         </div>
       </div>
 
-      {/* Section 4: About & Architecture */}
       <div className={styles.section}>
         <div className={styles.sectionHeader}>
           <InfoRegular style={{ color: tokens.colorBrandForeground1 }} />
@@ -332,7 +330,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <Text weight="bold" size={400}>
               NovelMikuer
             </Text>
-            <Badge appearance="filled" color="brand" style={{ borderRadius: 0 }}>
+            <Badge appearance="filled" color="brand">
               v0.1.0
             </Badge>
           </div>
@@ -347,9 +345,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       </div>
 
-      {/* Real-Time Log Viewer Dialog */}
       <Dialog open={isLogDialogOpen} onOpenChange={(_, data) => setIsLogDialogOpen(data.open)}>
-        <DialogSurface style={{ maxWidth: "720px", width: "90%", borderRadius: 0, padding: "20px" }}>
+        <DialogSurface style={{ maxWidth: "720px", width: "90%", padding: "20px" }}>
           <DialogBody>
             <DialogTitle
               action={
@@ -358,14 +355,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   aria-label={t("settings.btnCloseLog")}
                   icon={<DismissRegular />}
                   onClick={() => setIsLogDialogOpen(false)}
-                  style={{ borderRadius: 0 }}
                 />
               }
             >
               {t("settings.logModalTitle")}
             </DialogTitle>
             <DialogContent style={{ marginTop: "12px", display: "flex", flexDirection: "column", gap: "10px" }}>
-              {/* Filter Chips Bar (between Title and Console) */}
               <div
                 style={{
                   display: "flex",
@@ -399,7 +394,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           padding: "0 5px",
                           fontSize: "11px",
                           lineHeight: "16px",
-                          borderRadius: 0,
                           backgroundColor: isActive ? "rgba(255, 255, 255, 0.22)" : "rgba(128, 128, 128, 0.15)",
                         }}
                       >
@@ -410,7 +404,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 })}
               </div>
 
-              {/* High-Performance Virtualized Log Body */}
               <div
                 ref={logContainerRef}
                 onScroll={handleConsoleScroll}
@@ -419,7 +412,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   height: "360px",
                   maxHeight: "360px",
                   padding: "8px 10px",
-                  borderRadius: 0,
                   position: "relative",
                   overflowY: "auto",
                 }}
@@ -439,11 +431,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     {rowVirtualizer.getVirtualItems().map((virtualRow) => {
                       const log = filteredLogs[virtualRow.index];
                       if (!log) return null;
-                      let tagClass = "log-tag-info";
-                      if (log.level === "SUCCESS") tagClass = "log-tag-success";
-                      else if (log.level === "WARN") tagClass = "log-tag-warn";
-                      else if (log.level === "ERROR") tagClass = "log-tag-error";
-                      else if (log.level === "DEBUG") tagClass = "log-tag-debug";
+                      const tagClass = TAG_CLASS[log.level] || "log-tag-info";
 
                       return (
                         <div
@@ -475,14 +463,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 icon={<ClearFormattingRegular />}
                 onClick={() => logStore.clear()}
                 disabled={logs.length === 0}
-                style={{ borderRadius: 0 }}
               >
                 {t("settings.btnClearLog")}
               </Button>
               <Button
                 appearance="primary"
                 onClick={() => setIsLogDialogOpen(false)}
-                style={{ borderRadius: 0 }}
               >
                 {t("settings.btnCloseLog")}
               </Button>

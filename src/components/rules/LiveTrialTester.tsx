@@ -16,7 +16,7 @@ import {
 } from "@fluentui/react-icons";
 import { invoke } from "@tauri-apps/api/core";
 import { useI18n } from "../../i18n";
-import type { ReplaceRule } from "../types";
+import type { ReplaceRule } from "../../types";
 
 interface LiveTrialTesterProps {
   rules: ReplaceRule[];
@@ -42,7 +42,7 @@ const useStyles = makeStyles({
   },
   trialResultCard: {
     ...shorthands.padding("8px", "14px"),
-    backgroundColor: tokens.colorNeutralBackground2,
+    backgroundColor: tokens.colorNeutralBackground1,
     ...shorthands.borderRadius("0px"),
     ...shorthands.border("1px", "solid", tokens.colorNeutralStroke2),
     borderLeftWidth: "3px",
@@ -107,13 +107,6 @@ export const LiveTrialTester: React.FC<LiveTrialTesterProps> = ({ rules }) => {
           icon={<PlayRegular style={{ color: "#ffffff" }} />}
           disabled={isTesting}
           onClick={handleTestSample}
-          style={{
-            borderRadius: 0,
-            display: "inline-flex",
-            alignItems: "center",
-            justifyContent: "center",
-            color: "#ffffff",
-          }}
         >
           {isTesting ? t("rules.btnAuditing") : t("rules.btnRunTrial")}
         </Button>

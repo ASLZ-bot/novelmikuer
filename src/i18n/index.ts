@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
-import { IntlMessageFormat } from "intl-messageformat";
-import zhCN from "../locales/zh-CN.json";
-import enUS from "../locales/en-US.json";
+import zhCN from "./locales/zh-CN.json";
+import enUS from "./locales/en-US.json";
 
 export type SupportedLocale = "zh-CN" | "en-US";
 
@@ -10,7 +9,6 @@ const messages: Record<SupportedLocale, Record<string, any>> = {
   "en-US": enUS,
 };
 
-const formattersCache = new Map<string, IntlMessageFormat | null>();
 const listeners = new Set<(locale: SupportedLocale) => void>();
 
 function getInitialLocale(): SupportedLocale {
@@ -82,38 +80,13 @@ export function t(key: string, values?: Record<string, string | number | boolean
     return key;
   }
 
-  // Fast path: if string contains no braces or values were not provided, return as is
-  if (!pattern.includes("{") || !values) {
+  if (!values || !pattern.includes("{")) {
     return pattern;
   }
 
-  const cacheKey = `${locale}:${key}:${pattern}`;
-  let formatter = formattersCache.get(cacheKey);
-
-  if (formatter === undefined) {
-    try {
-      formatter = new IntlMessageFormat(pattern, locale);
-      formattersCache.set(cacheKey, formatter);
-    } catch (err) {
-      console.warn(`[i18n] Failed to parse pattern for key "${key}":`, err);
-      formattersCache.set(cacheKey, null);
-      formatter = null;
-    }
+  let res = pattern;
+  for (const [k, v] of Object.entries(values)) {
+    res = res.split(`{${k}}`).join(String(v ?? ""));
   }
-
-  if (!formatter) {
-    // Fallback: simple string replacement for {key}
-    let res = pattern;
-    for (const [k, v] of Object.entries(values)) {
-      res = res.split(`{${k}}`).join(String(v ?? ""));
-    }
-    return res;
-  }
-
-  try {
-    return String(formatter.format(values));
-  } catch (err) {
-    console.warn(`[i18n] Failed to format key "${key}" with values:`, err);
-    return pattern;
-  }
+  return res;
 }

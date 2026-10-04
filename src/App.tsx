@@ -15,27 +15,6 @@ import {
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-
-const fontStack = "system-ui, sans-serif";
-
-const appDarkTheme: Theme = {
-  ...webDarkTheme,
-  fontFamilyBase: fontStack,
-  fontWeightRegular: 500,
-  fontWeightMedium: 500,
-  fontWeightSemibold: 500,
-  fontWeightBold: 500,
-};
-
-const appLightTheme: Theme = {
-  ...webLightTheme,
-  fontFamilyBase: fontStack,
-  fontWeightRegular: 500,
-  fontWeightMedium: 500,
-  fontWeightSemibold: 500,
-  fontWeightBold: 500,
-};
-
 import {
   DocumentBulletListRegular,
   BroomRegular,
@@ -46,12 +25,23 @@ import {
   Dismiss16Regular,
 } from "@fluentui/react-icons";
 import { useI18n } from "./i18n";
-import FileCleaner from "./components/FileCleaner";
-import DiffViewer from "./components/DiffViewer";
-import RuleManager from "./components/RuleManager";
-import SettingsView from "./components/SettingsView";
-import type { CleaningResponse, ReplaceRule } from "./components/types";
-import { DEFAULT_RULES } from "./defaultRules";
+import FileCleaner from "./components/cleaner/FileCleaner";
+import DiffViewer from "./components/cleaner/DiffViewer";
+import RuleManager from "./components/rules/RuleManager";
+import SettingsView from "./components/settings/SettingsView";
+import type { CleaningResponse, ReplaceRule } from "./types";
+
+type ResizeDirection = "East" | "North" | "NorthEast" | "NorthWest" | "South" | "SouthEast" | "SouthWest" | "West";
+
+const fontTheme = {
+  fontFamilyBase: "system-ui, sans-serif",
+  fontWeightRegular: 500 as const,
+  fontWeightMedium: 500 as const,
+  fontWeightSemibold: 500 as const,
+  fontWeightBold: 500 as const,
+};
+const appDarkTheme: Theme = { ...webDarkTheme, ...fontTheme };
+const appLightTheme: Theme = { ...webLightTheme, ...fontTheme };
 
 const useStyles = makeStyles({
   sidebarTop: {
@@ -62,23 +52,10 @@ const useStyles = makeStyles({
   sidebarBottom: {
     display: "flex",
     flexDirection: "column",
-    borderTopWidth: "1px",
-    borderTopStyle: "solid",
-    borderTopColor: tokens.colorNeutralStroke2,
-    paddingTop: "6px",
   },
 });
 
-const getAppWindow = () => {
-  try {
-    if (typeof window !== "undefined" && (window as any).__TAURI_INTERNALS__) {
-      return getCurrentWindow();
-    }
-  } catch (e) {
-    console.warn("[Window] Tauri window API unavailable:", e);
-  }
-  return null;
-};
+const appWindow = getCurrentWindow();
 
 export const App: React.FC = () => {
   const styles = useStyles();
@@ -90,13 +67,10 @@ export const App: React.FC = () => {
   });
 
   const [isMaximized, setIsMaximized] = useState<boolean>(false);
-  const [rules, setRules] = useState<ReplaceRule[]>(DEFAULT_RULES);
+  const [rules, setRules] = useState<ReplaceRule[]>([]);
   const [cleaningResult, setCleaningResult] = useState<CleaningResponse | null>(null);
   const [batchCleaningResults, setBatchCleaningResults] = useState<CleaningResponse[]>([]);
   const [selectedTab, setSelectedTab] = useState<"cleaner" | "rules" | "settings">("cleaner");
-  const [settingsBounceKey, setSettingsBounceKey] = useState<number>(0);
-  const [topBounceKey, setTopBounceKey] = useState<number>(0);
-  const [navDirection, setNavDirection] = useState<"none" | "from-settings">("none");
 
 
   useEffect(() => {
@@ -137,9 +111,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     invoke<ReplaceRule[]>("get_stored_rules_command")
       .then((stored) => {
-        if (stored && stored.length > 0) {
-          setRules(applySavedEnabledState(stored));
-        }
+        setRules(applySavedEnabledState(stored || []));
       })
       .catch((err) => console.error("[Storage] 读取规则失败:", err));
 
@@ -159,23 +131,18 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
-    const win = getAppWindow();
-    if (win) {
-      win.isMaximized().then(setIsMaximized).catch(() => {});
-      win.onResized(async () => {
-        setIsMaximized(await win.isMaximized());
-      }).then((fn) => {
-        unlisten = fn;
-      }).catch(() => {});
-    }
+    appWindow.isMaximized().then(setIsMaximized).catch(() => {});
+    appWindow.onResized(async () => {
+      setIsMaximized(await appWindow.isMaximized());
+    }).then((fn) => {
+      unlisten = fn;
+    }).catch(() => {});
 
     return () => {
       if (unlisten) unlisten();
     };
   }, []);
 
-  const dragStartPosRef = useRef<{ x: number; y: number } | null>(null);
-  const lastClickRef = useRef<{ time: number; x: number; y: number }>({ time: 0, x: 0, y: 0 });
   const lastToggleTimeRef = useRef<number>(0);
 
   const handleToggleMaximize = (e?: React.MouseEvent) => {
@@ -184,76 +151,27 @@ export const App: React.FC = () => {
     if (now - lastToggleTimeRef.current < 400) return;
     lastToggleTimeRef.current = now;
 
-    const win = getAppWindow();
-    if (win) {
-      win.toggleMaximize()
-        .then(() => win.isMaximized())
-        .then(setIsMaximized)
-        .catch((err) => console.error("[Window] Toggle maximize failed:", err));
-    }
+    appWindow.toggleMaximize()
+      .then(() => appWindow.isMaximized())
+      .then(setIsMaximized)
+      .catch(() => {});
   };
 
-  const handleTitlebarMouseDown = (e: React.MouseEvent) => {
-    if (e.button !== 0) return;
-
-    const now = Date.now();
-    const isDoubleClick =
-      e.detail === 2 ||
-      (lastClickRef.current.time > 0 &&
-        now - lastClickRef.current.time < 450 &&
-        Math.hypot(e.screenX - lastClickRef.current.x, e.screenY - lastClickRef.current.y) < 12);
-
-    if (isDoubleClick) {
-      dragStartPosRef.current = null;
-      lastClickRef.current = { time: 0, x: 0, y: 0 };
-      handleToggleMaximize(e);
-      return;
-    }
-
-    lastClickRef.current = { time: now, x: e.screenX, y: e.screenY };
-    dragStartPosRef.current = { x: e.screenX, y: e.screenY };
-  };
-
-  const handleTitlebarMouseMove = (e: React.MouseEvent) => {
-    if (isMaximized || !dragStartPosRef.current || e.buttons !== 1) {
-      dragStartPosRef.current = null;
-      return;
-    }
-
-    const dx = e.screenX - dragStartPosRef.current.x;
-    const dy = e.screenY - dragStartPosRef.current.y;
-    if (dx * dx + dy * dy >= 25) {
-      dragStartPosRef.current = null;
-      const win = getAppWindow();
-      if (win) {
-        win.startDragging().catch((err) => {
-          console.warn("[Window] Start dragging failed:", err);
-        });
-      }
-    }
-  };
-
-  const handleTitlebarMouseUp = () => {
-    dragStartPosRef.current = null;
+  const handleStartResize = (direction: ResizeDirection) => (e: React.MouseEvent) => {
+    if (e.button !== 0 || isMaximized) return;
+    e.preventDefault();
+    e.stopPropagation();
+    appWindow.startResizeDragging(direction).catch(() => {});
   };
 
   const handleMinimize = (e?: React.MouseEvent) => {
     e?.stopPropagation();
-    const win = getAppWindow();
-    if (win) {
-      win.minimize().catch((err) => console.error("[Window] Minimize failed:", err));
-    }
+    appWindow.minimize().catch(() => {});
   };
 
   const handleClose = (e?: React.MouseEvent) => {
     e?.stopPropagation();
-    const win = getAppWindow();
-    if (win) {
-      win.close().catch((err) => {
-        console.warn("[Window] Close failed, trying destroy:", err);
-        win.destroy().catch((err2) => console.error("[Window] Destroy failed:", err2));
-      });
-    }
+    appWindow.close().catch(() => {});
   };
 
   return (
@@ -262,35 +180,41 @@ export const App: React.FC = () => {
       style={{ height: "100%", width: "100%", overflow: "hidden" }}
     >
       <div className="app-shell">
-        {/* Custom Windows 10 Titlebar */}
+        {!isMaximized && (
+          <div className="window-resize-edges" aria-hidden="true">
+            <div className="resize-edge resize-edge-top" onMouseDown={handleStartResize("North")} />
+            <div className="resize-edge resize-edge-bottom" onMouseDown={handleStartResize("South")} />
+            <div className="resize-edge resize-edge-left" onMouseDown={handleStartResize("West")} />
+            <div className="resize-edge resize-edge-right" onMouseDown={handleStartResize("East")} />
+            <div className="resize-corner resize-corner-top-left" onMouseDown={handleStartResize("NorthWest")} />
+            <div className="resize-corner resize-corner-top-right" onMouseDown={handleStartResize("NorthEast")} />
+            <div className="resize-corner resize-corner-bottom-left" onMouseDown={handleStartResize("SouthWest")} />
+            <div className="resize-corner resize-corner-bottom-right" onMouseDown={handleStartResize("SouthEast")} />
+          </div>
+        )}
+
         <header
           className="app-titlebar"
-          onMouseDown={handleTitlebarMouseDown}
-          onMouseMove={handleTitlebarMouseMove}
-          onMouseUp={handleTitlebarMouseUp}
+          data-tauri-drag-region
           onDoubleClick={handleToggleMaximize}
         >
-          {/* Draggable Title and App Branding Area */}
-          <div className="app-titlebar-drag">
+          <div className="app-titlebar-drag" data-tauri-drag-region>
             <DocumentBulletListRegular style={{ color: tokens.colorBrandForeground1 }} />
             <Text size={300} weight="semibold" style={{ color: tokens.colorNeutralForeground1 }}>
               {t("app.name")}
             </Text>
           </div>
 
-          {/* Interactive Window Caption Controls (Non-Draggable) */}
           <div
             className="app-titlebar-right"
             onMouseDown={(e) => e.stopPropagation()}
             onMouseMove={(e) => e.stopPropagation()}
             onDoubleClick={(e) => e.stopPropagation()}
           >
-            {/* Fluent Window Caption Controls with Win10 Instant Hover Jumping */}
             <Button
               appearance="subtle"
               icon={<Subtract16Regular />}
               onClick={handleMinimize}
-              onMouseDown={(e) => e.stopPropagation()}
               title={t("window.minimize")}
               className="caption-button"
               aria-label={t("window.minimize")}
@@ -299,7 +223,6 @@ export const App: React.FC = () => {
               appearance="subtle"
               icon={isMaximized ? <SquareMultiple16Regular /> : <Square16Regular />}
               onClick={handleToggleMaximize}
-              onMouseDown={(e) => e.stopPropagation()}
               title={isMaximized ? t("window.restore") : t("window.maximize")}
               className="caption-button"
               aria-label={isMaximized ? t("window.restore") : t("window.maximize")}
@@ -308,7 +231,6 @@ export const App: React.FC = () => {
               appearance="subtle"
               icon={<Dismiss16Regular />}
               onClick={handleClose}
-              onMouseDown={(e) => e.stopPropagation()}
               title={t("window.close")}
               className="caption-button caption-button-close"
               aria-label={t("window.close")}
@@ -316,67 +238,34 @@ export const App: React.FC = () => {
           </div>
         </header>
 
-        {/* Dual-Column Layout */}
         <div className="app-body">
-          {/* Left Navigation Sidebar */}
           <aside className="app-sidebar">
             <TabList
               selectedValue={selectedTab === "settings" ? "" : selectedTab}
-              onTabSelect={(_, data) => {
-                const nextTab = data.value as "cleaner" | "rules";
-                if (selectedTab === "settings") {
-                  setNavDirection("from-settings");
-                  setTopBounceKey((prev) => prev + 1);
-                } else {
-                  setNavDirection("none");
-                }
-                setSelectedTab(nextTab);
-              }}
+              onTabSelect={(_, data) => setSelectedTab(data.value as "cleaner" | "rules")}
               vertical
               className={styles.sidebarTop}
             >
-              <Tab
-                key={navDirection === "from-settings" && selectedTab === "cleaner" ? `cleaner-${topBounceKey}` : "cleaner"}
-                value="cleaner"
-                icon={<BroomRegular />}
-                className={selectedTab === "cleaner" && navDirection === "from-settings" ? "app-tab-bounce-up" : ""}
-              >
+              <Tab value="cleaner" icon={<BroomRegular />}>
                 {t("app.navCleaner")}
               </Tab>
-
-              <Tab
-                key={navDirection === "from-settings" && selectedTab === "rules" ? `rules-${topBounceKey}` : "rules"}
-                value="rules"
-                icon={<DocumentBulletListRegular />}
-                className={selectedTab === "rules" && navDirection === "from-settings" ? "app-tab-bounce-up" : ""}
-              >
+              <Tab value="rules" icon={<DocumentBulletListRegular />}>
                 {t("app.navRules")}
               </Tab>
             </TabList>
 
-            {/* Bottom-Pinned Settings Tab */}
             <TabList
               selectedValue={selectedTab === "settings" ? "settings" : ""}
-              onTabSelect={(_, data) => {
-                setSettingsBounceKey((prev) => prev + 1);
-                setNavDirection("none");
-                setSelectedTab(data.value as "settings");
-              }}
+              onTabSelect={(_, data) => setSelectedTab(data.value as "settings")}
               vertical
               className={styles.sidebarBottom}
             >
-              <Tab
-                key={settingsBounceKey}
-                value="settings"
-                icon={<SettingsRegular />}
-                className="app-tab-settings"
-              >
+              <Tab value="settings" icon={<SettingsRegular />}>
                 {t("app.navSettings")}
               </Tab>
             </TabList>
           </aside>
 
-          {/* Right Main Content Canvas */}
           <main className="app-main">
             {selectedTab === "cleaner" && (
               <>
