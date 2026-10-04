@@ -1,7 +1,14 @@
 {
-  "name": "tauri-app",
+  "name": "novelmikuer",
   "private": true,
   "version": "0.1.0",
+  "description": "A local desktop tool for batch replacing and cleaning novel text",
+  "author": "AsabaLazy",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AsabaLazy/NovelMikuer.git"
+  },
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -14,12 +21,10 @@
   "dependencies": {
     "@fluentui/react-components": "^9.74.7",
     "@fluentui/react-icons": "^2.0.339",
-    "@fluentui/react-overflow": "^9.9.3",
     "@tanstack/react-virtual": "^3.14.12",
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-dialog": "^2.7.3",
     "@tauri-apps/plugin-opener": "^2",
-    "intl-messageformat": "^11.2.14",
     "pinyin-pro": "^3.29.3",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"

@@ -7,15 +7,30 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-node_modules
-dist
-dist-ssr
+# Dependencies and build outputs
+node_modules/
+dist/
+dist-ssr/
 *.local
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Security & Signing keys
+*.pem
+*.key
+*.pfx
+*.p12
+*.cer
 
 # Editor directories and files
 .vscode/
 .idea/
 .DS_Store
+Thumbs.db
+Desktop.ini
 *.suo
 *.ntvs*
 *.njsproj
@@ -26,4 +41,13 @@ dist-ssr
 legacy_backup/
 legacy_backup.zip
 *.txt
+*.epub
+*.mobi
+*.azw3
+*.cleaned.*
 *.exe
+
+# User runtime data & rules directory (keep rules/ as empty shell in git)
+rules/*
+!rules/.gitkeep
+.milksu/
