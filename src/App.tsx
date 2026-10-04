@@ -34,8 +34,15 @@ import type { CleaningResponse, ReplaceRule } from "./types";
 
 type ResizeDirection = "East" | "North" | "NorthEast" | "NorthWest" | "South" | "SouthEast" | "SouthWest" | "West";
 
+export const isMac =
+  typeof navigator !== "undefined" &&
+  (/Macintosh|Mac OS X|macOS/i.test(navigator.userAgent) ||
+    (typeof navigator.platform === "string" && /Mac/i.test(navigator.platform)));
+
 const fontTheme = {
-  fontFamilyBase: "system-ui, sans-serif",
+  fontFamilyBase: isMac
+    ? '-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif'
+    : "system-ui, sans-serif",
   fontWeightRegular: 500 as const,
   fontWeightMedium: 500 as const,
   fontWeightSemibold: 500 as const,
@@ -180,8 +187,8 @@ export const App: React.FC = () => {
       theme={isDarkMode ? appDarkTheme : appLightTheme}
       style={{ height: "100%", width: "100%", overflow: "hidden" }}
     >
-      <div className="app-shell">
-        {!isMaximized && (
+      <div className={`app-shell ${isMac ? "is-macos" : ""}`}>
+        {!isMaximized && !isMac && (
           <div className="window-resize-edges" aria-hidden="true">
             <div className="resize-edge resize-edge-top" onMouseDown={handleStartResize("North")} />
             <div className="resize-edge resize-edge-bottom" onMouseDown={handleStartResize("South")} />
@@ -195,48 +202,108 @@ export const App: React.FC = () => {
         )}
 
         <header
-          className="app-titlebar"
+          className={`app-titlebar ${isMac ? "app-titlebar-mac" : ""}`}
           data-tauri-drag-region
           onDoubleClick={handleToggleMaximize}
         >
-          <div className="app-titlebar-drag" data-tauri-drag-region>
-            <img src={logoSvg} alt="" style={{ width: 16, height: 16, flexShrink: 0 }} />
-            <Text size={300} weight="semibold" style={{ color: tokens.colorNeutralForeground1 }}>
-              {t("app.name")}
-            </Text>
-          </div>
+          {isMac ? (
+            <>
+              <div
+                className="macos-traffic-lights"
+                onMouseDown={(e) => e.stopPropagation()}
+                onMouseMove={(e) => e.stopPropagation()}
+                onDoubleClick={(e) => e.stopPropagation()}
+              >
+                <button
+                  type="button"
+                  className="traffic-light traffic-light-close"
+                  onClick={handleClose}
+                  title={t("window.close")}
+                  aria-label={t("window.close")}
+                >
+                  <svg className="traffic-light-icon" viewBox="0 0 12 12">
+                    <path d="M3.5 3.5l5 5M8.5 3.5l-5 5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  className="traffic-light traffic-light-minimize"
+                  onClick={handleMinimize}
+                  title={t("window.minimize")}
+                  aria-label={t("window.minimize")}
+                >
+                  <svg className="traffic-light-icon" viewBox="0 0 12 12">
+                    <path d="M2.5 6h7" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  className="traffic-light traffic-light-maximize"
+                  onClick={handleToggleMaximize}
+                  title={isMaximized ? t("window.restore") : t("window.maximize")}
+                  aria-label={isMaximized ? t("window.restore") : t("window.maximize")}
+                >
+                  <svg className="traffic-light-icon" viewBox="0 0 12 12">
+                    {isMaximized ? (
+                      <path d="M3.5 5.5l2.5-2.5m0 0H3m3 0V6M8.5 6.5L6 9m0 0h3m-3 0V6" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" strokeLinejoin="round" />
+                    ) : (
+                      <path d="M3.5 8.5l5-5M4 3.5h4.5V8" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" strokeLinejoin="round" />
+                    )}
+                  </svg>
+                </button>
+              </div>
 
-          <div
-            className="app-titlebar-right"
-            onMouseDown={(e) => e.stopPropagation()}
-            onMouseMove={(e) => e.stopPropagation()}
-            onDoubleClick={(e) => e.stopPropagation()}
-          >
-            <Button
-              appearance="subtle"
-              icon={<Subtract16Regular />}
-              onClick={handleMinimize}
-              title={t("window.minimize")}
-              className="caption-button"
-              aria-label={t("window.minimize")}
-            />
-            <Button
-              appearance="subtle"
-              icon={isMaximized ? <SquareMultiple16Regular /> : <Square16Regular />}
-              onClick={handleToggleMaximize}
-              title={isMaximized ? t("window.restore") : t("window.maximize")}
-              className="caption-button"
-              aria-label={isMaximized ? t("window.restore") : t("window.maximize")}
-            />
-            <Button
-              appearance="subtle"
-              icon={<Dismiss16Regular />}
-              onClick={handleClose}
-              title={t("window.close")}
-              className="caption-button caption-button-close"
-              aria-label={t("window.close")}
-            />
-          </div>
+              <div className="app-titlebar-mac-center" data-tauri-drag-region>
+                <img src={logoSvg} alt="" style={{ width: 15, height: 15, flexShrink: 0 }} />
+                <Text size={300} weight="semibold" style={{ color: tokens.colorNeutralForeground1 }}>
+                  {t("app.name")}
+                </Text>
+              </div>
+
+              <div className="macos-traffic-lights-spacer" aria-hidden="true" />
+            </>
+          ) : (
+            <>
+              <div className="app-titlebar-drag" data-tauri-drag-region>
+                <img src={logoSvg} alt="" style={{ width: 16, height: 16, flexShrink: 0 }} />
+                <Text size={300} weight="semibold" style={{ color: tokens.colorNeutralForeground1 }}>
+                  {t("app.name")}
+                </Text>
+              </div>
+
+              <div
+                className="app-titlebar-right"
+                onMouseDown={(e) => e.stopPropagation()}
+                onMouseMove={(e) => e.stopPropagation()}
+                onDoubleClick={(e) => e.stopPropagation()}
+              >
+                <Button
+                  appearance="subtle"
+                  icon={<Subtract16Regular />}
+                  onClick={handleMinimize}
+                  title={t("window.minimize")}
+                  className="caption-button"
+                  aria-label={t("window.minimize")}
+                />
+                <Button
+                  appearance="subtle"
+                  icon={isMaximized ? <SquareMultiple16Regular /> : <Square16Regular />}
+                  onClick={handleToggleMaximize}
+                  title={isMaximized ? t("window.restore") : t("window.maximize")}
+                  className="caption-button"
+                  aria-label={isMaximized ? t("window.restore") : t("window.maximize")}
+                />
+                <Button
+                  appearance="subtle"
+                  icon={<Dismiss16Regular />}
+                  onClick={handleClose}
+                  title={t("window.close")}
+                  className="caption-button caption-button-close"
+                  aria-label={t("window.close")}
+                />
+              </div>
+            </>
+          )}
         </header>
 
         <div className="app-body">
