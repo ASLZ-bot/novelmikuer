@@ -1,10 +1,12 @@
 <div align="center">
 
+<img src="src/assets/logo.png" width="96" height="96" alt="NovelMikuer Logo" />
+
+# NovelMikuer
+
 [English](README.md) | [简体中文](README_zh.md)
 
 </div>
-
-# NovelMikuer
 
 A local desktop tool for batch replacing and cleaning novel text, compatible with open-source Legado replacement and cleaning rules.
 

@@ -29,6 +29,7 @@ import {
   DismissRegular,
 } from "@fluentui/react-icons";
 import { useI18n } from "../../i18n";
+import logoSvg from "../../assets/logo.svg";
 import { getSavedSettings, type AppSettings, type LogPayload } from "../../types";
 import { logStore } from "../../stores/logStore";
 
@@ -326,21 +327,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         <div className={styles.aboutInfoBox}>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <Text weight="bold" size={400}>
-              NovelMikuer
-            </Text>
-            <Badge appearance="filled" color="brand">
-              v0.1.0
-            </Badge>
+          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+            <img src={logoSvg} alt="NovelMikuer" style={{ width: 40, height: 40, flexShrink: 0 }} />
+            <div>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                <Text weight="bold" size={400}>
+                  NovelMikuer
+                </Text>
+                <Badge appearance="filled" color="brand">
+                  v0.1.0
+                </Badge>
+              </div>
+              <Text size={200} style={{ color: tokens.colorNeutralForeground3, display: "block", marginTop: "2px" }}>
+                {t("settings.license")}
+              </Text>
+            </div>
           </div>
 
-          <Text size={300} style={{ color: tokens.colorNeutralForeground2, marginTop: "2px" }}>
+          <Text size={300} style={{ color: tokens.colorNeutralForeground2, marginTop: "8px" }}>
             {t("settings.aboutDesc")}
-          </Text>
-
-          <Text size={200} style={{ color: tokens.colorNeutralForeground3, marginTop: "4px" }}>
-            {t("settings.license")}
           </Text>
         </div>
       </div>

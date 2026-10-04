@@ -29,6 +29,7 @@ import FileCleaner from "./components/cleaner/FileCleaner";
 import DiffViewer from "./components/cleaner/DiffViewer";
 import RuleManager from "./components/rules/RuleManager";
 import SettingsView from "./components/settings/SettingsView";
+import logoSvg from "./assets/logo.svg";
 import type { CleaningResponse, ReplaceRule } from "./types";
 
 type ResizeDirection = "East" | "North" | "NorthEast" | "NorthWest" | "South" | "SouthEast" | "SouthWest" | "West";
@@ -199,7 +200,7 @@ export const App: React.FC = () => {
           onDoubleClick={handleToggleMaximize}
         >
           <div className="app-titlebar-drag" data-tauri-drag-region>
-            <DocumentBulletListRegular style={{ color: tokens.colorBrandForeground1 }} />
+            <img src={logoSvg} alt="" style={{ width: 16, height: 16, flexShrink: 0 }} />
             <Text size={300} weight="semibold" style={{ color: tokens.colorNeutralForeground1 }}>
               {t("app.name")}
             </Text>

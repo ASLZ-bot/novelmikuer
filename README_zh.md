@@ -1,10 +1,12 @@
 <div align="center">
 
+<img src="src/assets/logo.png" width="96" height="96" alt="NovelMikuer Logo" />
+
+# NovelMikuer
+
 [English](README.md) | [简体中文](README_zh.md)
 
 </div>
-
-# NovelMikuer
 
 用于批量替换小说文本的本地桌面工具，兼容开源阅读 3.0 (Legado) 替换净化规则。
 
