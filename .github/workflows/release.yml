@@ -24,9 +24,9 @@ jobs:
             args: '--target x86_64-apple-darwin'
             target: 'x86_64-apple-darwin'
 
-          # Windows x64 (MSI & NSIS .exe)
+          # Windows x64 (NSIS .exe)
           - platform: 'windows-latest'
-            args: ''
+            args: '--bundles nsis'
             target: ''
 
           # Linux x64 (.deb & .AppImage)

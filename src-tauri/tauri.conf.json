@@ -27,7 +27,13 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": [
+      "deb",
+      "appimage",
+      "nsis",
+      "app",
+      "dmg"
+    ],
     "category": "Utility",
     "shortDescription": "A local desktop tool for batch replacing and cleaning novel text",
     "icon": [
