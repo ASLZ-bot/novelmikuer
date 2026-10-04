@@ -32,7 +32,7 @@ pub fn decode_bytes(bytes: &[u8]) -> (String, &'static str) {
         return (valid_utf8.to_string(), "utf-8");
     }
 
-    // 3. 使用 Mozilla chardetng 进行工业级 CJK 编码推断（高准度识别 GBK/GB18030/Big5）
+    // 3. 使用 chardetng 推断编码（可能误判）
     let mut detector = EncodingDetector::new(Iso2022JpDetection::Deny);
     detector.feed(bytes, true);
     let encoding: &'static Encoding = detector.guess(None, Utf8Detection::Allow);

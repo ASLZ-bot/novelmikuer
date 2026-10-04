@@ -1,9 +1,11 @@
 [package]
 name = "novel_mikuer"
 version = "0.1.0"
-description = "A Tauri App"
-authors = ["you"]
+description = "A local desktop tool for batch replacing and cleaning novel text"
+authors = ["AsabaLazy"]
+repository = "https://github.com/AsabaLazy/NovelMikuer"
 edition = "2021"
+license = "MIT"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
@@ -32,8 +34,6 @@ rquickjs = { version = "0.12.2", features = ["classes", "properties"] }
 notify = "8.2.0"
 notify-debouncer-mini = "0.7.0"
 ureq = "3.4.1"
-arboard = "3"
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
@@ -43,3 +43,15 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+# 开发环境缓存精简配置：
+# 1. 对所有第三方依赖关闭调试符号，并开启优化（可减少数 GB 的 pdb 与 obj 产物）
+[profile.dev.package."*"]
+debug = 0
+opt-level = 2
+
+# 2. 精简应用自身调试信息，并关闭增量编译（避免 incremental 持续累积数 GB 碎片）
+[profile.dev]
+debug = 1
+incremental = false
+

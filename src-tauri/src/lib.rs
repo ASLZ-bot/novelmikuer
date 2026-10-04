@@ -16,7 +16,6 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            commands::read_clipboard_text_command,
             commands::parse_rules_command,
             commands::import_rules_from_files_command,
             commands::get_stored_rules_command,

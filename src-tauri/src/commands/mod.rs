@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::cleaner::engine::{CleaningEngine, CleaningSummary, DiffRecord};
+use crate::cleaner::engine::{BookMetadata, CleaningEngine, CleaningSummary, DiffRecord};
 use crate::cleaner::rules::{self, ReplaceRule};
 use crate::encoding;
 use crate::error::{AppError, AppResult};
@@ -63,23 +63,28 @@ fn format_file_size(bytes: u64) -> String {
 }
 
 fn get_now_timestamp() -> String {
-    chrono::Local::now().format("%H:%M:%S").to_string()
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    let sec = secs % 60;
+    let min = (secs / 60) % 60;
+    let hour = (secs / 3600) % 24;
+    format!("{:02}:{:02}:{:02}", hour, min, sec)
 }
-
 
 fn collect_text_files(path: &Path, out: &mut Vec<PathBuf>) {
     if path.is_file() {
-        if let Some(ext) = path.extension().and_then(|s| s.to_str()) {
-            let ext_lower = ext.to_lowercase();
-            if ext_lower == "txt" || ext_lower == "text" || ext_lower == "raw" {
-                out.push(path.to_path_buf());
-            }
+        let is_text = path
+            .extension()
+            .and_then(|s| s.to_str())
+            .is_some_and(|ext| matches!(ext.to_ascii_lowercase().as_str(), "txt" | "text" | "raw"));
+        if is_text {
+            out.push(path.to_path_buf());
         }
-    } else if path.is_dir() {
-        if let Ok(entries) = std::fs::read_dir(path) {
-            for entry in entries.flatten() {
-                collect_text_files(&entry.path(), out);
-            }
+    } else if let Ok(entries) = std::fs::read_dir(path) {
+        for entry in entries.flatten() {
+            collect_text_files(&entry.path(), out);
         }
     }
 }
@@ -123,17 +128,6 @@ pub fn resolve_paths_command(paths: Vec<String>) -> Result<Vec<ResolvedFileInfo>
 pub fn abort_cleaning_command() {
     ABORT_FLAG.store(true, Ordering::SeqCst);
 }
-
-/// 读取操作系统剪贴板中的纯文本内容（采用跨平台 arboard 库，安全无 unsafe）
-#[tauri::command]
-pub fn read_clipboard_text_command() -> Result<String, String> {
-    let mut clipboard = arboard::Clipboard::new()
-        .map_err(|e| format!("初始化系统剪贴板失败: {}", e))?;
-    clipboard
-        .get_text()
-        .map_err(|e| format!("读取剪贴板文本失败: {}", e))
-}
-
 
 /// 解析并校验阅读 3.0 替换规则 JSON，并自动存入 rules/ 规则目录
 #[tauri::command]
@@ -239,9 +233,10 @@ pub fn import_rules_from_url_command(
 /// 在前端测试输入小样上快速试运行规则
 #[tauri::command]
 pub fn test_rules_command(rules: Vec<ReplaceRule>, sample_text: String) -> Result<String, String> {
+    let meta = BookMetadata::new("试运行书籍", "", "trial.txt");
     let engine = CleaningEngine::new(&rules).map_err(|e| e.to_string())?;
     engine
-        .clean_text_block(&sample_text)
+        .clean_text(&sample_text, Some(&meta))
         .map_err(|e| e.to_string())
 }
 
@@ -250,17 +245,157 @@ fn process_single_file(
     input_path: &Path,
     target_path: &Path,
 ) -> Result<(String, CleaningSummary, Vec<DiffRecord>), String> {
-    let (content, detected_encoding) = encoding::read_novel_file(input_path)
-        .map_err(|e| format!("读取编码失败: {}", e))?;
+    let metadata = BookMetadata::from_file_path(input_path);
+    let (content, detected_encoding) =
+        encoding::read_novel_file(input_path).map_err(|e| format!("读取编码失败: {}", e))?;
     let (cleaned_text, summary, diffs) = engine
-        .clean_novel_multithreaded(&content)
+        .clean_novel(&content, Some(&metadata))
         .map_err(|e| format!("清洗执行失败: {}", e))?;
     encoding::write_novel_file(target_path, &cleaned_text)
         .map_err(|e| format!("写入输出文件失败: {}", e))?;
     Ok((detected_encoding.to_string(), summary, diffs))
 }
 
-/// 执行多文件批量多线程清洗任务（基于 Rayon 工业级工作窃取线程池进行多核并发）
+fn clean_single_file_task(
+    app: &AppHandle,
+    engine: &CleaningEngine,
+    idx: usize,
+    total: usize,
+    file_path_str: String,
+    overwrite: bool,
+) -> Option<(usize, CleaningResponse)> {
+    if ABORT_FLAG.load(Ordering::Relaxed) {
+        return None;
+    }
+
+    let input_path = PathBuf::from(&file_path_str);
+    let file_name = input_path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("novel.txt")
+        .to_string();
+
+    let output_path = match generate_default_output_path(&input_path) {
+        Ok(p) => p,
+        Err(e) => {
+            let _ = app.emit(
+                "clean_log",
+                LogPayload {
+                    timestamp: get_now_timestamp(),
+                    level: "ERROR".into(),
+                    message: format!("{} 无法生成输出路径: {}", file_name, e),
+                },
+            );
+            let _ = app.emit(
+                "batch_file_progress",
+                BatchFileProgress {
+                    index: idx,
+                    total,
+                    file_path: file_path_str,
+                    file_name,
+                    status: "error".into(),
+                    error_msg: Some(e.to_string()),
+                    summary: None,
+                },
+            );
+            return None;
+        }
+    };
+
+    let target_path = if overwrite {
+        input_path.clone()
+    } else {
+        output_path
+    };
+
+    let _ = app.emit(
+        "batch_file_progress",
+        BatchFileProgress {
+            index: idx,
+            total,
+            file_path: file_path_str.clone(),
+            file_name: file_name.clone(),
+            status: "cleaning".into(),
+            error_msg: None,
+            summary: None,
+        },
+    );
+
+    let _ = app.emit(
+        "clean_log",
+        LogPayload {
+            timestamp: get_now_timestamp(),
+            level: "INFO".into(),
+            message: format!("正在读取并清洗 [{}/{}]：{}", idx + 1, total, file_name),
+        },
+    );
+
+    match process_single_file(engine, &input_path, &target_path) {
+        Ok((detected_encoding, summary, diffs)) => {
+            let _ = app.emit(
+                "clean_log",
+                LogPayload {
+                    timestamp: get_now_timestamp(),
+                    level: "SUCCESS".into(),
+                    message: format!(
+                        "{} 完成清洗：修改 {} 处，删减 {} 字符，耗时 {}ms",
+                        file_name,
+                        summary.modified_lines,
+                        summary.removed_chars,
+                        summary.elapsed_ms
+                    ),
+                },
+            );
+            let _ = app.emit(
+                "batch_file_progress",
+                BatchFileProgress {
+                    index: idx,
+                    total,
+                    file_path: file_path_str.clone(),
+                    file_name: file_name.clone(),
+                    status: "completed".into(),
+                    error_msg: None,
+                    summary: Some(summary.clone()),
+                },
+            );
+            Some((
+                idx,
+                CleaningResponse {
+                    input_path: file_path_str,
+                    output_path: target_path.to_string_lossy().to_string(),
+                    detected_encoding,
+                    summary,
+                    diffs,
+                },
+            ))
+        }
+        Err(err_msg) => {
+            let _ = app.emit(
+                "clean_log",
+                LogPayload {
+                    timestamp: get_now_timestamp(),
+                    level: "ERROR".into(),
+                    message: format!("{} {}", file_name, err_msg),
+                },
+            );
+            let _ = app.emit(
+                "batch_file_progress",
+                BatchFileProgress {
+                    index: idx,
+                    total,
+                    file_path: file_path_str,
+                    file_name,
+                    status: "error".into(),
+                    error_msg: Some(err_msg),
+                    summary: None,
+                },
+            );
+            None
+        }
+    }
+}
+
+/// 使用 Rayon 并行处理多个文件
 #[tauri::command]
 pub async fn clean_batch_command(
     app: AppHandle,
@@ -293,7 +428,10 @@ pub async fn clean_batch_command(
         LogPayload {
             timestamp: get_now_timestamp(),
             level: "DEBUG".into(),
-            message: format!("清洗引擎初始化完成，当前加载并编译 {} 条有效规则", engine.rules_count()),
+            message: format!(
+                "清洗引擎初始化完成，当前加载并编译 {} 条有效规则",
+                engine.rules_count()
+            ),
         },
     );
 
@@ -311,137 +449,9 @@ pub async fn clean_batch_command(
             .into_par_iter()
             .enumerate()
             .filter_map(|(idx, file_path_str)| {
-                if ABORT_FLAG.load(Ordering::Relaxed) {
-                    return None;
-                }
-
-                let input_path = PathBuf::from(&file_path_str);
-                let file_name = input_path
-                    .file_name()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("novel.txt")
-                    .to_string();
-
-                let output_path = match generate_default_output_path(&input_path) {
-                    Ok(p) => p,
-                    Err(e) => {
-                        let _ = app.emit(
-                            "clean_log",
-                            LogPayload {
-                                timestamp: get_now_timestamp(),
-                                level: "ERROR".into(),
-                                message: format!("{} 无法生成输出路径: {}", file_name, e),
-                            },
-                        );
-                        let _ = app.emit(
-                            "batch_file_progress",
-                            BatchFileProgress {
-                                index: idx,
-                                total,
-                                file_path: file_path_str,
-                                file_name,
-                                status: "error".into(),
-                                error_msg: Some(e.to_string()),
-                                summary: None,
-                            },
-                        );
-                        return None;
-                    }
-                };
-
-                let target_path = if overwrite {
-                    input_path.clone()
-                } else {
-                    output_path
-                };
-
-                let _ = app.emit(
-                    "batch_file_progress",
-                    BatchFileProgress {
-                        index: idx,
-                        total,
-                        file_path: file_path_str.clone(),
-                        file_name: file_name.clone(),
-                        status: "cleaning".into(),
-                        error_msg: None,
-                        summary: None,
-                    },
-                );
-
-                let _ = app.emit(
-                    "clean_log",
-                    LogPayload {
-                        timestamp: get_now_timestamp(),
-                        level: "INFO".into(),
-                        message: format!("正在读取并清洗 [{}/{}]：{}", idx + 1, total, file_name),
-                    },
-                );
-
-                match process_single_file(&engine, &input_path, &target_path) {
-                    Ok((detected_encoding, summary, diffs)) => {
-                        let _ = app.emit(
-                            "clean_log",
-                            LogPayload {
-                                timestamp: get_now_timestamp(),
-                                level: "SUCCESS".into(),
-                                message: format!(
-                                    "{} 完成清洗：修改 {} 处，删减 {} 字符，耗时 {}ms",
-                                    file_name,
-                                    summary.modified_lines,
-                                    summary.removed_chars,
-                                    summary.elapsed_ms
-                                ),
-                            },
-                        );
-                        let _ = app.emit(
-                            "batch_file_progress",
-                            BatchFileProgress {
-                                index: idx,
-                                total,
-                                file_path: file_path_str.clone(),
-                                file_name: file_name.clone(),
-                                status: "completed".into(),
-                                error_msg: None,
-                                summary: Some(summary.clone()),
-                            },
-                        );
-                        Some((
-                            idx,
-                            CleaningResponse {
-                                input_path: file_path_str,
-                                output_path: target_path.to_string_lossy().to_string(),
-                                detected_encoding,
-                                summary,
-                                diffs,
-                            },
-                        ))
-                    }
-                    Err(err_msg) => {
-                        let _ = app.emit(
-                            "clean_log",
-                            LogPayload {
-                                timestamp: get_now_timestamp(),
-                                level: "ERROR".into(),
-                                message: format!("{} {}", file_name, err_msg),
-                            },
-                        );
-                        let _ = app.emit(
-                            "batch_file_progress",
-                            BatchFileProgress {
-                                index: idx,
-                                total,
-                                file_path: file_path_str.clone(),
-                                file_name: file_name.clone(),
-                                status: "error".into(),
-                                error_msg: Some(err_msg),
-                                summary: None,
-                            },
-                        );
-                        None
-                    }
-                }
+                clean_single_file_task(&app, &engine, idx, total, file_path_str, overwrite)
             })
-            .collect::<Vec<(usize, CleaningResponse)>>()
+            .collect::<Vec<_>>()
     };
 
     let mut indexed_responses = if let Some(ref p) = pool {
@@ -478,7 +488,6 @@ pub async fn clean_batch_command(
 
     Ok(responses)
 }
-
 
 /// 根据源文件路径生成标准输出路径 `[源路径]_cleaned.txt`
 fn generate_default_output_path(input_path: &Path) -> AppResult<PathBuf> {

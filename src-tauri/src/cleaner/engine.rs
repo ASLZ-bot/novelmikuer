@@ -1,13 +1,14 @@
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
+use std::path::Path;
 
-use crate::cleaner::js_runtime::JsRuleExecutor;
+use crate::cleaner::js_runtime::{JsRuleExecutor, ScriptMetadata};
 use crate::cleaner::regex_matcher::CompiledRegexRule;
 use crate::cleaner::rules::ReplaceRule;
 use crate::error::AppResult;
 
 thread_local! {
-    /// 每个工作线程独享一个独立的 QuickJS Runtime/Context，严格禁止跨线程共享
+    /// 每个工作线程使用线程本地的 QuickJS Runtime/Context
     static THREAD_JS_EXECUTOR: RefCell<Option<JsRuleExecutor>> = const { RefCell::new(None) };
 }
 
@@ -24,6 +25,127 @@ where
         let executor = opt.as_ref().unwrap();
         f(executor)
     })
+}
+
+/// 书籍与文件元数据，供规则上下文及作用域过滤使用
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct BookMetadata {
+    pub name: String,
+    pub author: String,
+    pub origin_name: String,
+}
+
+impl BookMetadata {
+    pub fn new(
+        name: impl Into<String>,
+        author: impl Into<String>,
+        origin_name: impl Into<String>,
+    ) -> Self {
+        Self {
+            name: name.into(),
+            author: author.into(),
+            origin_name: origin_name.into(),
+        }
+    }
+
+    /// 从文件路径智能推断书名与作者
+    /// 支持匹配：《书名》作者：xxx.txt 或纯文件名
+    pub fn from_file_path(path: &Path) -> Self {
+        let file_name = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_string();
+        let stem = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or(&file_name)
+            .to_string();
+
+        let mut book_name = String::new();
+        let mut author = String::new();
+
+        // 尝试提取书名号中的书名 《...》
+        if let Some(start) = stem.find('《') {
+            let after_start = &stem[start + '《'.len_utf8()..];
+            if let Some(end) = after_start.find('》') {
+                let name_part = &after_start[..end];
+                if !name_part.trim().is_empty() {
+                    book_name = name_part.trim().to_string();
+                }
+            }
+        }
+
+        static AUTHOR_RE: std::sync::LazyLock<fancy_regex::Regex> =
+            std::sync::LazyLock::new(|| {
+                fancy_regex::Regex::new(r"(?:作者|by)[：:\s]+([^\s_()（）]+)").unwrap()
+            });
+        static STRIP_RE: std::sync::LazyLock<fancy_regex::Regex> = std::sync::LazyLock::new(|| {
+            fancy_regex::Regex::new(r"(?:[_\s-]*)(?:作者|by)[：:\s]+[^\s_()（）]+(?:[_\s-]*)")
+                .unwrap()
+        });
+
+        if let Ok(Some(caps)) = AUTHOR_RE.captures(&stem) {
+            if let Some(m) = caps.get(1) {
+                author = m.as_str().trim().to_string();
+            }
+        }
+
+        if book_name.is_empty() {
+            if !author.is_empty() {
+                let stripped = STRIP_RE.replace(&stem, "");
+                book_name = stripped.trim().to_string();
+            }
+            if book_name.is_empty() {
+                book_name = stem.clone();
+            }
+        }
+
+        Self {
+            name: book_name,
+            author,
+            origin_name: file_name,
+        }
+    }
+
+    pub fn to_script_metadata(&self) -> ScriptMetadata {
+        ScriptMetadata {
+            book_name: self.name.clone(),
+            book_author: self.author.clone(),
+            book_origin_name: self.origin_name.clone(),
+        }
+    }
+}
+
+/// 检查规则作用域是否与当前书籍/文件匹配
+/// 兼容 Legado 规范：支持以逗号/分号分隔的多项匹配，以及 @ 开头的正则表达式匹配
+pub fn is_scope_matching(scope_str: Option<&str>, book_name: &str, file_name: &str) -> bool {
+    let Some(s) = scope_str else { return true };
+    let s = s.trim();
+    if s.is_empty() {
+        return true;
+    }
+
+    for item in s.split(&[',', ';', '，', '；'][..]) {
+        let item = item.trim();
+        if item.is_empty() {
+            continue;
+        }
+        if item == book_name || item == file_name {
+            return true;
+        }
+        if let Some(pattern) = item.strip_prefix('@') {
+            if let Ok(re) = fancy_regex::Regex::new(pattern) {
+                if let Ok(true) = re.is_match(book_name) {
+                    return true;
+                }
+                if let Ok(true) = re.is_match(file_name) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
 }
 
 /// 预处理与编译后的可执行规则单元
@@ -43,9 +165,16 @@ pub enum ExecutableRule {
     },
 }
 
+/// 包含作用域限定的编译规则项
+pub struct CompiledRuleItem {
+    pub rule: ExecutableRule,
+    pub scope: Option<String>,
+    pub exclude_scope: Option<String>,
+}
+
 /// 清洗执行流水线引擎
 pub struct CleaningEngine {
-    rules: Vec<ExecutableRule>,
+    rules: Vec<CompiledRuleItem>,
 }
 
 /// 清洗统计明细与摘要
@@ -77,25 +206,33 @@ impl CleaningEngine {
                 continue;
             }
 
-            if r.is_js_rule() {
+            let exec_rule = if r.is_js_rule() {
                 if let Some(code) = r.extract_js_code() {
                     let matcher = CompiledRegexRule::new(&r.name, &r.pattern, "")?;
-                    compiled_rules.push(ExecutableRule::RegexJs {
+                    ExecutableRule::RegexJs {
                         matcher,
                         code: code.to_string(),
                         timeout_ms: r.get_valid_timeout_ms(),
-                    });
+                    }
+                } else {
+                    continue;
                 }
             } else if r.is_regex {
                 let matcher = CompiledRegexRule::new(&r.name, &r.pattern, &r.replacement)?;
-                compiled_rules.push(ExecutableRule::Regex(matcher));
+                ExecutableRule::Regex(matcher)
             } else {
                 // 纯文本字面量替换：保留字符原生含义，不转义为正则
-                compiled_rules.push(ExecutableRule::Literal {
+                ExecutableRule::Literal {
                     pattern: r.pattern.clone(),
                     replacement: r.replacement.clone(),
-                });
-            }
+                }
+            };
+
+            compiled_rules.push(CompiledRuleItem {
+                rule: exec_rule,
+                scope: r.scope.clone(),
+                exclude_scope: r.exclude_scope.clone(),
+            });
         }
 
         Ok(Self {
@@ -108,12 +245,28 @@ impl CleaningEngine {
         self.rules.len()
     }
 
-    /// 对输入文本块应用全部已编译规则（支持跨行、零宽断言与正则+JS逐项替换）
-    pub fn clean_text_block(&self, text: &str) -> AppResult<String> {
+    /// 对输入文本块应用全部匹配当前元数据的已编译规则
+    pub fn clean_text(&self, text: &str, meta: Option<&BookMetadata>) -> AppResult<String> {
         let mut current = text.to_string();
+        let script_meta = meta.map(|m| m.to_script_metadata());
 
-        for rule in &self.rules {
-            match rule {
+        for item in &self.rules {
+            if let Some(m) = meta {
+                // 检查生效范围
+                if !is_scope_matching(item.scope.as_deref(), &m.name, &m.origin_name) {
+                    continue;
+                }
+                // 检查排除范围
+                if let Some(exclude) = item.exclude_scope.as_deref() {
+                    if !exclude.trim().is_empty()
+                        && is_scope_matching(Some(exclude), &m.name, &m.origin_name)
+                    {
+                        continue;
+                    }
+                }
+            }
+
+            match &item.rule {
                 ExecutableRule::Literal {
                     pattern,
                     replacement,
@@ -128,9 +281,10 @@ impl CleaningEngine {
                     code,
                     timeout_ms,
                 } => {
+                    let s_meta = script_meta.as_ref();
                     current = with_thread_js_executor(|executor| {
                         matcher.apply_js(&current, |matched| {
-                            executor.execute(code, matched, *timeout_ms)
+                            executor.execute_with_context(code, matched, *timeout_ms, s_meta)
                         })
                     })?;
                 }
@@ -140,15 +294,16 @@ impl CleaningEngine {
         Ok(current)
     }
 
-    /// 清洗整本小说文本，并生成详细比对记录与统计报告
-    pub fn clean_novel_multithreaded(
+    /// 清洗整本小说文本，支持传入书籍与文件元数据
+    pub fn clean_novel(
         &self,
         full_text: &str,
+        meta: Option<&BookMetadata>,
     ) -> AppResult<(String, CleaningSummary, Vec<DiffRecord>)> {
         let start_time = std::time::Instant::now();
 
         // 原生保留换行与跨行上下文执行整文清洗
-        let cleaned_full_text = self.clean_text_block(full_text)?;
+        let cleaned_full_text = self.clean_text(full_text, meta)?;
 
         let orig_lines: Vec<&str> = full_text
             .split('\n')
@@ -266,7 +421,7 @@ mod tests {
         }];
 
         let engine = CleaningEngine::new(&rules).unwrap();
-        let res = engine.clean_text_block("价格为 PRICE 元").unwrap();
+        let res = engine.clean_text("价格为 PRICE 元", None).unwrap();
         assert_eq!(res, "价格为 $100 元");
     }
 
@@ -284,7 +439,7 @@ mod tests {
 
         let engine = CleaningEngine::new(&rules).unwrap();
         let input = "第一行\n<ad>\n广告1\n广告2\n</ad>\n第二行";
-        let res = engine.clean_text_block(input).unwrap();
+        let res = engine.clean_text(input, None).unwrap();
         assert_eq!(res, "第一行\n\n第二行");
     }
 
@@ -302,7 +457,7 @@ mod tests {
 
         let engine = CleaningEngine::new(&rules).unwrap();
         let input = "年份是 2026 和 2027 年";
-        let res = engine.clean_text_block(input).unwrap();
+        let res = engine.clean_text(input, None).unwrap();
         assert_eq!(res, "年份是 [2026] 和 [2027] 年");
     }
 
@@ -319,14 +474,21 @@ mod tests {
 
         let engine = CleaningEngine::new(&rules).unwrap();
         let input = "   首尾有空格的全文内容   ";
-        let res = engine.clean_text_block(input).unwrap();
+        let res = engine.clean_text(input, None).unwrap();
         assert_eq!(res, "首尾有空格的全文内容");
     }
 
     #[test]
     fn test_legado_replace_rule_integration() {
-        // 读取项目中真实阅读 3.0 导出的 rules/legado_replace_rule.json
-        let rule_json = include_str!("../../../rules/legado_replace_rule.json");
+        let rule_json = r#"[
+            {
+                "name": "测试JS防盗净化规则",
+                "pattern": "只镏八（九）屋扒澪肆零伍是",
+                "replacement": "@js:\n(function(val) { return '只是'; })(result)",
+                "isRegex": true,
+                "isEnabled": true
+            }
+        ]"#;
         let rules = crate::cleaner::rules::parse_rules(rule_json).expect("解析规则失败");
         assert_eq!(rules.len(), 1);
 
@@ -334,27 +496,42 @@ mod tests {
         let raw_line = "西尔莎压根就没理她，只镏八（九）屋扒澪肆零伍是打量着手掌心的羽毛。";
         let expected = "西尔莎压根就没理她，只是打量着手掌心的羽毛。";
 
-        let (cleaned, summary, _) = engine.clean_novel_multithreaded(raw_line).unwrap();
+        let (cleaned, summary, _) = engine.clean_novel(raw_line, None).unwrap();
         assert_eq!(cleaned.trim(), expected);
         assert_eq!(summary.modified_lines, 1);
     }
 
     #[test]
     fn test_novel_mikuer_anti_theft_rule_multiline() {
-        let rule_json = include_str!("../../../rules/legado_replace_rule.json");
+        let rule_json = r#"[
+            {
+                "name": "防盗文字处理",
+                "pattern": "只镏八（九）屋扒澪肆零伍是",
+                "replacement": "只是",
+                "isRegex": true,
+                "isEnabled": true
+            },
+            {
+                "name": "整行广告删除",
+                "pattern": "(?m)^.*北境高塔提示您.*$\\r?\\n?",
+                "replacement": "",
+                "isRegex": true,
+                "isEnabled": true
+            }
+        ]"#;
         let rules = crate::cleaner::rules::parse_rules(rule_json).expect("解析规则失败");
         let engine = CleaningEngine::new(&rules).expect("编译引擎失败");
 
         let raw_text = "第一章 启程\n西尔莎压根就没理她，只镏八（九）屋扒澪肆零伍是打量着手掌心的羽毛。\n\n北境高塔提示您867837567\n\n她尝了一口草莓冰淇淋，叹道：“真是美味。”\n精灵盟友们在一蹴而就的仪式中获得了胜利。";
 
-        let (cleaned, summary, _) = engine.clean_novel_multithreaded(raw_text).unwrap();
+        let (cleaned, summary, _) = engine.clean_novel(raw_text, None).unwrap();
 
         // 验证：
-        // 1. 变种防盗群号被精确剔除，恢复为正常语句
+        // 1. 本例中的防盗群号被移除
         assert!(cleaned.contains("西尔莎压根就没理她，只是打量着手掌心的羽毛。"));
         // 2. 整行广告被删除
         assert!(!cleaned.contains("北境高塔提示您867837567"));
-        // 3. 保护词（草莓冰淇淋、精灵盟友、一蹴而就）完好保留，零误伤
+        // 3. 本例中的保护词保持不变
         assert!(cleaned.contains("草莓冰淇淋"));
         assert!(cleaned.contains("精灵盟友们在一蹴而就的仪式中获得了胜利。"));
         // 4. 统计修改行数
@@ -369,7 +546,7 @@ mod tests {
         .unwrap();
         let engine = CleaningEngine::new(&rules).unwrap();
         let sample = "西尔莎压根就没理她，只镏八（九）屋扒澪肆零伍是打量着手掌心的羽毛。";
-        let res = engine.clean_text_block(sample);
+        let res = engine.clean_text(sample, None);
         assert!(res.is_ok(), "清洗执行失败: {:?}", res);
     }
 
@@ -386,12 +563,94 @@ mod tests {
 
         let engine = CleaningEngine::new(&rules).unwrap();
         let input = "Line 1\nLine 2\nAD_LINE\nLine 3\nLine 4\nLine 5";
-        let (cleaned, summary, diffs) = engine.clean_novel_multithreaded(input).unwrap();
+        let (cleaned, summary, diffs) = engine.clean_novel(input, None).unwrap();
         assert_eq!(cleaned, "Line 1\nLine 2\nLine 3\nLine 4\nLine 5");
-        // AD_LINE 被删除，后续行绝不发生级联误判，修改行数恰好为 1
+        // 本例中 AD_LINE 被删除，后续行未计入修改
         assert_eq!(summary.modified_lines, 1);
         assert_eq!(diffs.len(), 1);
         assert_eq!(diffs[0].original, "AD_LINE");
         assert_eq!(diffs[0].cleaned, "");
+    }
+
+    #[test]
+    fn test_book_metadata_from_file_path() {
+        let p1 = Path::new("/path/to/《凡人修仙传》作者：忘语.txt");
+        let m1 = BookMetadata::from_file_path(p1);
+        assert_eq!(m1.name, "凡人修仙传");
+        assert_eq!(m1.author, "忘语");
+
+        let p2 = Path::new("/books/诡秘之主 by 爱潜水的乌贼.txt");
+        let m2 = BookMetadata::from_file_path(p2);
+        assert_eq!(m2.name, "诡秘之主");
+        assert_eq!(m2.author, "爱潜水的乌贼");
+
+        let p3 = Path::new("普通文本.txt");
+        let m3 = BookMetadata::from_file_path(p3);
+        assert_eq!(m3.name, "普通文本");
+        assert_eq!(m3.author, "");
+    }
+
+    #[test]
+    fn test_rule_scope_filtering() {
+        let rules = vec![
+            ReplaceRule {
+                name: "仅限凡人".into(),
+                pattern: "AD1".into(),
+                replacement: "CLEANED1".into(),
+                scope: Some("凡人修仙传, 仙逆".into()),
+                is_regex: false,
+                is_enabled: true,
+                ..Default::default()
+            },
+            ReplaceRule {
+                name: "排除凡人".into(),
+                pattern: "AD2".into(),
+                replacement: "CLEANED2".into(),
+                exclude_scope: Some("凡人修仙传".into()),
+                is_regex: false,
+                is_enabled: true,
+                ..Default::default()
+            },
+            ReplaceRule {
+                name: "正则匹配".into(),
+                pattern: "AD3".into(),
+                replacement: "CLEANED3".into(),
+                scope: Some("@^斗破.*".into()),
+                is_regex: false,
+                is_enabled: true,
+                ..Default::default()
+            },
+        ];
+
+        let engine = CleaningEngine::new(&rules).unwrap();
+
+        // 场景 1：凡人修仙传
+        let m_fanren = BookMetadata::new("凡人修仙传", "忘语", "test.txt");
+        let res1 = engine.clean_text("AD1 AD2 AD3", Some(&m_fanren)).unwrap();
+        // 规则 1 生效(CLEANED1)，规则 2 被排除(仍为 AD2)，规则 3 不匹配(仍为 AD3)
+        assert_eq!(res1, "CLEANED1 AD2 AD3");
+
+        // 场景 2：斗破苍穹
+        let m_doupoc = BookMetadata::new("斗破苍穹", "天蚕土豆", "test.txt");
+        let res2 = engine.clean_text("AD1 AD2 AD3", Some(&m_doupoc)).unwrap();
+        // 规则 1 不匹配(AD1)，规则 2 未排除(CLEANED2)，规则 3 正则匹配(CLEANED3)
+        assert_eq!(res2, "AD1 CLEANED2 CLEANED3");
+    }
+
+    #[test]
+    fn test_cleaning_with_book_metadata_in_js() {
+        let rules = vec![ReplaceRule {
+            name: "书名注入".into(),
+            pattern: "TITLE".into(),
+            replacement: "@js: '[' + book.name + ' - ' + book.author + ']'".into(),
+            is_regex: true,
+            is_enabled: true,
+            ..Default::default()
+        }];
+
+        let engine = CleaningEngine::new(&rules).unwrap();
+        let meta = BookMetadata::new("遮天", "辰东", "zhetian.txt");
+        let res = engine.clean_text("当前作品: TITLE", Some(&meta)).unwrap();
+        assert_eq!(res, "当前作品: [遮天 - 辰东]");
     }
 }

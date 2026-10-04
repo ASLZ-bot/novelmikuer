@@ -8,8 +8,6 @@ use tauri_plugin_opener::OpenerExt;
 use crate::cleaner::rules::{parse_rules, ReplaceRule};
 use crate::error::{AppError, AppResult};
 
-const DEFAULT_RULE_JSON: &str = include_str!("../../../rules/legado_replace_rule.json");
-
 /// 获取跨平台规则存储目录 (rules/)
 /// 优先级：
 /// 1. 当前工作目录下的 rules/ (开发环境或便携式运行环境)
@@ -56,26 +54,12 @@ pub fn resolve_rules_dir(app: &AppHandle) -> AppResult<PathBuf> {
     Ok(fallback_rules)
 }
 
-/// 确保目录内至少存在默认规则文件
-pub fn ensure_default_rule_exists(dir: &Path) -> AppResult<()> {
-    let default_file = dir.join("legado_replace_rule.json");
-    if !default_file.exists() {
-        // 如果整个目录没有任何 .json，写入默认规则
-        let has_any_json = fs::read_dir(dir)
-            .map_err(AppError::Io)?
-            .filter_map(|e| e.ok())
-            .any(|e| e.path().extension().is_some_and(|ext| ext == "json"));
-
-        if !has_any_json {
-            fs::write(&default_file, DEFAULT_RULE_JSON).map_err(AppError::Io)?;
-        }
-    }
-    Ok(())
-}
-
-/// 扫描指定目录下的全部 *.json 规则并合并、排序
+/// 扫描指定目录下的全部 *.json 规则并合并、排序（若为空则返回空列表，不自动创建规则）
 pub fn load_all_rules(dir: &Path) -> AppResult<Vec<ReplaceRule>> {
-    ensure_default_rule_exists(dir)?;
+    if !dir.exists() {
+        let _ = fs::create_dir_all(dir);
+        return Ok(Vec::new());
+    }
 
     let mut rules = Vec::new();
     let entries = fs::read_dir(dir).map_err(AppError::Io)?;
@@ -163,7 +147,7 @@ pub struct StorageManager {
 impl StorageManager {
     pub fn new(app: &AppHandle) -> AppResult<Self> {
         let rules_dir = resolve_rules_dir(app)?;
-        ensure_default_rule_exists(&rules_dir)?;
+        let _ = fs::create_dir_all(&rules_dir);
 
         let initial_rules = load_all_rules(&rules_dir)?;
         let initial_hash = calculate_rules_hash(&initial_rules);
@@ -258,7 +242,7 @@ pub fn normalize_url(raw_url: &str) -> String {
         .trim()
         .trim_matches(|c: char| c.is_whitespace() || c == '"' || c == '\'');
 
-    // 智能转换：若用户复制的是 GitHub Web 浏览地址 (github.com/.../blob/...)，自动转为 raw 直链
+    // 将 GitHub blob 页面地址转换为 raw 文件地址
     let clean_str = if clean.contains("github.com/") && clean.contains("/blob/") {
         clean
             .replace("github.com/", "raw.githubusercontent.com/")
@@ -360,4 +344,3 @@ mod tests {
         assert!(!rules.is_empty());
     }
 }
-
