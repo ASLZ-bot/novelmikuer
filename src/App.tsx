@@ -63,7 +63,16 @@ const useStyles = makeStyles({
   },
 });
 
-const appWindow = getCurrentWindow();
+const getAppWindow = () => {
+  try {
+    if (typeof window !== "undefined" && (window as any).__TAURI_INTERNALS__) {
+      return getCurrentWindow();
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+};
 
 export const App: React.FC = () => {
   const styles = useStyles();
@@ -139,12 +148,15 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
-    appWindow.isMaximized().then(setIsMaximized).catch(() => {});
-    appWindow.onResized(async () => {
-      setIsMaximized(await appWindow.isMaximized());
-    }).then((fn) => {
-      unlisten = fn;
-    }).catch(() => {});
+    const win = getAppWindow();
+    if (win) {
+      win.isMaximized().then(setIsMaximized).catch(() => {});
+      win.onResized(async () => {
+        setIsMaximized(await win.isMaximized());
+      }).then((fn) => {
+        unlisten = fn;
+      }).catch(() => {});
+    }
 
     return () => {
       if (unlisten) unlisten();
@@ -159,27 +171,62 @@ export const App: React.FC = () => {
     if (now - lastToggleTimeRef.current < 400) return;
     lastToggleTimeRef.current = now;
 
-    appWindow.toggleMaximize()
-      .then(() => appWindow.isMaximized())
-      .then(setIsMaximized)
-      .catch(() => {});
+    const win = getAppWindow();
+    if (win) {
+      win.toggleMaximize()
+        .then(() => win.isMaximized())
+        .then(setIsMaximized)
+        .catch(() => {});
+    }
   };
 
   const handleStartResize = (direction: ResizeDirection) => (e: React.MouseEvent) => {
     if (e.button !== 0 || isMaximized) return;
     e.preventDefault();
     e.stopPropagation();
-    appWindow.startResizeDragging(direction).catch(() => {});
+    const win = getAppWindow();
+    if (win) {
+      win.startResizeDragging(direction).catch(() => {});
+    }
+  };
+
+  const handleTitlebarMouseDown = (e: React.MouseEvent) => {
+    if (e.button !== 0) return;
+    const target = e.target as HTMLElement;
+    if (
+      target.closest("button") ||
+      target.closest(".caption-button") ||
+      target.closest(".macos-traffic-lights") ||
+      target.closest(".app-titlebar-right")
+    ) {
+      return;
+    }
+    if (e.detail === 2) {
+      handleToggleMaximize(e);
+      return;
+    }
+    const win = getAppWindow();
+    if (win) {
+      win.startDragging().catch((err) => {
+        console.warn("[Window] startDragging failed:", err);
+      });
+    }
   };
 
   const handleMinimize = (e?: React.MouseEvent) => {
     e?.stopPropagation();
-    appWindow.minimize().catch(() => {});
+    const win = getAppWindow();
+    if (win) {
+      win.minimize().catch(() => {});
+    }
   };
 
   const handleClose = (e?: React.MouseEvent) => {
     e?.stopPropagation();
-    appWindow.close().catch(() => {});
+    const win = getAppWindow();
+    if (win) {
+      win.close().catch(() => {});
+    }
   };
 
   return (
@@ -203,7 +250,8 @@ export const App: React.FC = () => {
 
         <header
           className={`app-titlebar ${isMac ? "app-titlebar-mac" : ""}`}
-          data-tauri-drag-region
+          data-tauri-drag-region="deep"
+          onMouseDown={handleTitlebarMouseDown}
           onDoubleClick={handleToggleMaximize}
         >
           {isMac ? (
@@ -253,7 +301,7 @@ export const App: React.FC = () => {
                 </button>
               </div>
 
-              <div className="app-titlebar-mac-center" data-tauri-drag-region>
+              <div className="app-titlebar-mac-center" data-tauri-drag-region="deep">
                 <img src={logoSvg} alt="" style={{ width: 15, height: 15, flexShrink: 0 }} />
                 <Text size={300} weight="semibold" style={{ color: tokens.colorNeutralForeground1 }}>
                   {t("app.name")}
@@ -264,7 +312,7 @@ export const App: React.FC = () => {
             </>
           ) : (
             <>
-              <div className="app-titlebar-drag" data-tauri-drag-region>
+              <div className="app-titlebar-drag" data-tauri-drag-region="deep">
                 <img src={logoSvg} alt="" style={{ width: 16, height: 16, flexShrink: 0 }} />
                 <Text size={300} weight="semibold" style={{ color: tokens.colorNeutralForeground1 }}>
                   {t("app.name")}

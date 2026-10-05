@@ -73,9 +73,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: v__VERSION__
-          releaseName: 'NovelMikuer v__VERSION__'
-          releaseBody: 'NovelMikuer release v__VERSION__. Check release assets for your platform.'
+          tagName: ${{ github.ref_name }}
+          releaseName: 'NovelMikuer ${{ github.ref_name }}'
+          releaseBody: 'NovelMikuer release ${{ github.ref_name }}. Check release assets for your platform.'
           releaseDraft: true
           prerelease: false
           args: ${{ matrix.args }}
