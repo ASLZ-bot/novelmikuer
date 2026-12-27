@@ -3,10 +3,10 @@
   "private": true,
   "version": "0.1.0",
   "description": "A local desktop tool for batch replacing and cleaning novel text",
-  "author": "AsabaLazy",
+  "author": "ASLZ-bot",
   "repository": {
     "type": "git",
-    "url": "https://github.com/AsabaLazy/NovelMikuer.git"
+    "url": "https://github.com/ASLZ-bot/novelmikuer.git"
   },
   "license": "MIT",
   "type": "module",

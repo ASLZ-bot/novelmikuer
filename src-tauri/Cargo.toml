@@ -2,8 +2,8 @@
 name = "novel_mikuer"
 version = "0.1.0"
 description = "A local desktop tool for batch replacing and cleaning novel text"
-authors = ["AsabaLazy"]
-repository = "https://github.com/AsabaLazy/NovelMikuer"
+authors = ["ASLZ-bot"]
+repository = "https://github.com/ASLZ-bot/novelmikuer"
 edition = "2021"
 license = "MIT"
 
